@@ -194,8 +194,6 @@ class Sport {
 
     async set(sportDescription) {
 
-        this.selector?.dispose();
-        this.selector = null;
         this.cleanMess();
 
         if (sportDescription.video) await config.videoObject.init({ useMock: true, source: sportDescription.video })
@@ -293,6 +291,7 @@ class Sport {
         });
 
         this.visualizations = new VisualizationRegistry(this.relationshipsFromActor);
+        this.selector?.dispose();
         this.selector = new ObjectSelector();
         this.selector.updateObjectShaders();
 
@@ -839,6 +838,7 @@ class Sport {
     configureSelector() {
         configureSelector({
             selectorName: "Sport",
+            category: "Sport",
             variableParent: config.params,
             variableName: "sport",
             variableEnum: SportName,

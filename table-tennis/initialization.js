@@ -26,7 +26,7 @@ export async function initializeSystems(scene, renderer, camera, physics, camera
     cvHelper.camera = cameraDebug;
 
     // Initialize UI
-    initUI(video, players, cvHelper, physics);
+    initUI(video, players, cvHelper);
 
     // Initialize Surface Score
     const surfaceScore = new SurfaceScore(scene, renderer, camera);

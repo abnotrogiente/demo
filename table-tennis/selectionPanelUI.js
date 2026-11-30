@@ -1,5 +1,6 @@
 import { DoubleSide } from "three";
 import { createActionButton, createLabel, getModeName } from "./selectionPanelDom.js";
+import { renderParameters } from "./parameterControls.js";
 
 const activeColor = 'rgba(56, 161, 105, 0.4)';
 const defaultColor = 'rgba(255,255,255,0.06)';
@@ -302,6 +303,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     }
 
     [
+        ['Parameters', () => renderParameters(view('Parameters'))],
         ['Extensions', extensions],
         ['Visualizations', visualizations],
         ['Manipulation', manipulation],

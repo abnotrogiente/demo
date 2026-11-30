@@ -157,6 +157,7 @@ export class ReferentScoring {
 
         configureSelector({
             selectorName: "Proposition Number",
+            category: "Referent scoring",
             variableParent: this,
             variableName: "numProposition",
             selectorType: SelectorTypes.NUMBER,
@@ -426,6 +427,7 @@ export class ReferentScoring {
 export const referentScoring = new ReferentScoring();
 configureSelector({
     selectorName: "Referent Scoring",
+    category: "Referent scoring",
     variableParent: referentScoring,
     variableName: "currentMode",
     selectorType: SelectorTypes.SELECT,
@@ -437,6 +439,7 @@ configureSelector({
 
 configureButton({
     buttonName: "Propose Referents",
+    category: "Referent scoring",
     callback: (value) => {
         if (referentScoring.currentMode != referentScoring.modes.ON_DEMAND) return;
         referentScoring.evaluate();

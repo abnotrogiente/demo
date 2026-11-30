@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BackSide, DoubleSide } from 'three';
 import { createAuthoringToolbar } from './selectionPanelUI.js';
+import { registerParameter } from './parameterControls.js';
 import { VisualizationRegistry } from './visualizationRegistry.js';
 
 class Element {
@@ -12,6 +13,7 @@ class Element {
         this.attributes = {};
         this.hidden = false;
         this.textContent = '';
+        this.listeners = {};
     }
 
     appendChild(child) {
@@ -32,6 +34,12 @@ class Element {
     setAttribute(name, value) {
         this.attributes[name] = value;
     }
+
+    addEventListener(type, listener) {
+        this.listeners[type] = listener;
+    }
+
+    reportValidity() { return true; }
 
     remove() {
         this.parentElement.children = this.parentElement.children.filter(child => child !== this);
@@ -124,6 +132,72 @@ function fixture(duplicateExtensions = false) {
     const toolbar = createAuthoringToolbar({ sport, selector, referentMover: mover });
     return { body, actor, other, extension, relationship, sport, selector, mover, toolbar };
 }
+
+test('parameters open in the toolbar and reflect changes when reopened', async () => {
+    const state = { visible: true, mode: 1 };
+    registerParameter({
+        category: 'Video', label: 'Show Video', type: 'checkbox',
+        getValue: () => state.visible, setValue: value => { state.visible = value; }
+    });
+    registerParameter({
+        category: 'Tracking', label: 'Mode', type: 'select',
+        options: [['First', 1], ['Second', 2]],
+        getValue: () => state.mode, setValue: value => { state.mode = value; }
+    });
+    const f = fixture();
+    click(f.body, 'Parameters');
+    const panel = f.body.children[0].children[1];
+    const groups = panel.children.filter(child => child.tagName === 'FIELDSET');
+    assert.deepEqual(groups.map(group => group.children[0].textContent), ['Video', 'Tracking']);
+    const checkbox = groups[0].children[1].children[1];
+    assert.equal(checkbox.checked, true);
+    checkbox.checked = false;
+    await checkbox.listeners.change();
+    assert.equal(state.visible, false);
+    const select = groups[1].children[1].children[1];
+    select.value = '2';
+    await select.listeners.change();
+    assert.equal(state.mode, 2);
+
+    click(f.body, 'Close');
+    state.visible = true;
+    click(f.body, 'Parameters');
+    const reopened = panel.children.filter(child => child.tagName === 'FIELDSET');
+    assert.equal(reopened[0].children[1].children[1].checked, true);
+    assert.equal(reopened[1].children[1].children[1].value, '2');
+    click(f.body, 'Parameters');
+    assert.equal(panel.hidden, true);
+    f.toolbar.dispose();
+});
+
+test('parameter failures are shown and the control reflects the unchanged value', async () => {
+    registerParameter({
+        category: 'Video', label: 'Failing input', type: 'select',
+        options: [['Available', 1], ['Unavailable', 2]],
+        getValue: () => 1,
+        setValue: async () => { throw new Error('source unavailable'); }
+    });
+    const f = fixture();
+    click(f.body, 'Parameters');
+    const panel = f.body.children[0].children[1];
+    const group = panel.children.find(child => child.tagName === 'FIELDSET');
+    const control = group.children.find(child => child.children[0]?.textContent === 'Failing input').children[1];
+    const originalError = console.error;
+    const errors = [];
+    console.error = (...args) => errors.push(args);
+    try {
+        control.value = '2';
+        await control.listeners.change();
+    } finally {
+        console.error = originalError;
+    }
+    const message = panel.children.find(child => child.attributes.role === 'alert');
+    assert.equal(message.hidden, false);
+    assert.match(message.textContent, /source unavailable/);
+    assert.equal(control.value, '1');
+    assert.equal(errors.length, 1);
+    f.toolbar.dispose();
+});
 
 test('registry deduplicates relationships, tracks external changes and suppresses removed preferences', () => {
     const f = fixture();

@@ -1,8 +1,8 @@
 import { BufferAttribute, BufferGeometry, Camera, DataTexture, FloatType, InstancedBufferAttribute, LinearFilter, LineSegments, Material, MathUtils, Mesh, MeshNormalMaterial, PlaneGeometry, Points, RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from "three";
 import { EffectComposer, Line2, LineGeometry, LineMaterial, RenderPass, ShaderPass } from "three/examples/jsm/Addons.js";
-import { SelectorTypes, SportActorInterationTypes, tableDimensions } from "./constants";
+import { SportActorInterationTypes, tableDimensions } from "./constants";
 import { config } from "./config";
-import { configureSelector, getShaderConstantsFromEnum } from "./config";
+import { getShaderConstantsFromEnum } from "./config";
 import { SportActorRelationship } from "./sport";
 
 
@@ -80,6 +80,7 @@ export class VolumeEffects {
         line.scale.set(1, 1, 1);
         config.scene.add(line);
         this.line = line;
+        line.visible = false;
 
         this.prevPos = new Vector3();
         this.tmp1 = new Vector3();
@@ -93,17 +94,6 @@ export class VolumeEffects {
         this.head = 0;
 
         // this.#initDisplayPlane();
-
-        configureSelector({
-            selectorName: "Hawk Eye",
-            variableParent: config.params.visualizations,
-            variableName: "hawkEye",
-            selectorType: SelectorTypes.CHECKBOX,
-            callback: (value) => {
-                line.visible = value;
-            }
-        })
-
 
     }
 
@@ -193,8 +183,8 @@ export class VolumeEffects {
                 this.showTrace = true;
                 this.otherActor = projectionRelationship.actor2;
             }
-            this.line.visible = this.showTrace;
         });
+        this.line.visible = this.showTrace && config.params.visualizations.hawkEye;
 
         // if (this.originalActor.name == "Proxy") console.log("other actor : " + this.otherActor.name);
         // if (this.shader) this.shader.uniforms.showShadow.value = projectionInstantaneousEnabled;

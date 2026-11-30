@@ -6,76 +6,37 @@ import { OrbitControls } from "three/examples/jsm/Addons.js";
 import { trackingCameras } from "./cameras";
 import { Players } from "./players";
 import { CV_Helper } from "./cv2";
+import { registerParameter } from "./parameterControls.js";
 
-const uiWindowContent = document.getElementById("window-content");
-
-
-
-export function configureButton({ buttonName = "button", callback = () => { } }) {
-    const div = document.createElement("div");
-    div.classList.add("control-group");
-    const label = document.createElement("label");
-    label.textContent = buttonName;
-    div.appendChild(label);
-    const button = document.createElement("button");
-    button.innerHTML = buttonName;
-    button.onclick = callback;
-    div.appendChild(button);
-    uiWindowContent.appendChild(div);
+export function configureButton({ buttonName = "button", callback = () => { }, category = "Other" }) {
+    registerParameter({ category, label: buttonName, type: "button", action: callback });
 }
-// export function configureSelector(selectorName, variableParent, variableName, variableEnum, callback) {
-export function configureSelector({ selectorName = "selector", variableParent = config.params, variableName = "", variableEnum = {}, callback = () => { }, selectorType = SelectorTypes.CHECKBOX, min = 0, max = 100 }) {
-    const div = document.createElement("div");
-    div.classList.add("control-group");
-    const label = document.createElement("label");
-    label.textContent = selectorName;
-    div.appendChild(label);
-    let selector = null;
-    switch (selectorType) {
-        case SelectorTypes.SELECT:
-            selector = document.createElement("select");
-            Object.entries(variableEnum).forEach(([key, value]) => {
-                const option = document.createElement("option");
-                option.value = value;
-                option.textContent = key;
-                selector.appendChild(option);
-            });
-            selector.value = variableParent[variableName];
-            break;
-        case SelectorTypes.CHECKBOX:
-            selector = document.createElement("input");
-            selector.type = "checkbox";
-            selector.checked = variableParent[variableName];
-            break;
-        case SelectorTypes.NUMBER:
-            selector = document.createElement("input");
-            selector.type = "number";
-            break;
-        default:
-            break;
-    }
-
-    div.appendChild(selector);
-
-
-    uiWindowContent.appendChild(div);
-
-    selector.addEventListener("change", () => {
-        switch (selectorType) {
-            case SelectorTypes.SELECT:
-            case SelectorTypes.NUMBER:
-                variableParent[variableName] = parseInt(selector.value);
-                break;
-            case SelectorTypes.CHECKBOX:
-                variableParent[variableName] = selector.checked;
-                break;
-            default:
-                break;
+export function configureSelector({ selectorName = "selector", variableParent = config.params, variableName = "", variableEnum = {}, callback = () => { }, selectorType = SelectorTypes.CHECKBOX, min, max, category = "Other" }) {
+    const type = {
+        [SelectorTypes.SELECT]: "select",
+        [SelectorTypes.CHECKBOX]: "checkbox",
+        [SelectorTypes.NUMBER]: "number"
+    }[selectorType];
+    if (!type) throw new Error(`Unknown selector type: ${selectorType}`);
+    registerParameter({
+        category,
+        label: selectorName,
+        type,
+        options: Object.entries(variableEnum),
+        min,
+        max,
+        getValue: () => variableParent[variableName],
+        setValue: async value => {
+            const previous = variableParent[variableName];
+            variableParent[variableName] = value;
+            try {
+                await callback(value);
+            } catch (error) {
+                variableParent[variableName] = previous;
+                throw error;
+            }
         }
-        // console.log("CHANGE : " + variableParent[variableName].toString());
-        callback(variableParent[variableName]);
     });
-
 }
 
 
@@ -116,6 +77,7 @@ export class Config {
 
         configureSelector({
             selectorName: "Tracking Mode",
+            category: "Tracking",
             variableParent: this,
             variableName: "trackingMode",
             variableEnum: TrackingModes,
@@ -126,18 +88,18 @@ export class Config {
         this.numPoseEstimation = 0;
         configureSelector({
             selectorName: "Num Pose Estimation",
+            category: "Pose detection",
             variableParent: this,
             variableName: "numPoseEstimation",
             selectorType: SelectorTypes.NUMBER,
             min: 0,
-            callback: (value) => {
-                this.players.setNumPoseDetected(this.numPoseEstimation);
-            }
+            callback: (value) => this.players.setNumPoseDetected(value)
         })
         this.trackingIndex = 0;
 
         configureButton({
             buttonName: "Start Replay",
+            category: "Tracking",
             callback: () => {
                 if (!this.trackingMode === TrackingModes.OFFLINE_WEBSOCKET) {
                     console.warn("Not in websocket offline tracking mode");
@@ -221,6 +183,7 @@ export class Config {
         this.controls = controls;
         this.players = players;
         this.cvHelper = cvHelper;
+        this.numPoseEstimation = players.numPose;
     }
 
 

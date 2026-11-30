@@ -371,21 +371,21 @@ export class Players {
             console.warn("Incorrect number of pose for detection");
             return;
         }
+        if (num > 0) {
+            this.poseLandmarker = await PoseLandmarker.createFromOptions(this.vision, {
+                baseOptions: {
+                    modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+                    delegate: "GPU" // THIS enables GPU
+                },
+                runningMode: "VIDEO",
+                numPoses: num
+            });
+        }
+        this.numPose = num;
         for (let i = 0; i < 2 /*TODO change to max */; i++) {
             this.players[i].show(i < num);
         }
         this.trackingEnabled = num > 0;
-        if (num == 0) {
-            return;
-        }
-        this.poseLandmarker = await PoseLandmarker.createFromOptions(this.vision, {
-            baseOptions: {
-                modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
-                delegate: "GPU" // THIS enables GPU
-            },
-            runningMode: "VIDEO",
-            numPoses: num
-        });
 
     }
 
