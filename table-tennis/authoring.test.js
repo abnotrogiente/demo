@@ -96,7 +96,7 @@ function fixture(duplicateExtensions = false) {
         directReferentSelection: true,
         relationshipsFromActor,
         extensionsFromActor: new Map([[actor, [extension]]]),
-        characteristicsFromActor: new Map([[actor, new Map([[0, characteristic]])]]),
+        characteristicsFromActor: new Map([[extension, new Map([[0, characteristic]])]]),
         visualizations: new VisualizationRegistry(relationshipsFromActor),
         isExtension: item => !!item.userData.isExtension,
         isDisplayed: item => !!item.userData.display,
@@ -273,14 +273,14 @@ test('manipulation and characteristics operate on selected actors', () => {
     assert.equal(f.mover.mesh, f.extension);
     click(f.body, 'Characteristics');
     assert.equal(f.mover.mesh, undefined);
-    f.selector.select(f.actor);
+    f.selector.select(f.extension);
     click(f.body, 'Camera Facing');
     click(f.body, 'ENABLED');
-    assert.deepEqual(f.sport.lastCharacteristic, [f.actor, 0, true, 'facing']);
+    assert.deepEqual(f.sport.lastCharacteristic, [f.extension, 0, true, 'facing']);
     f.toolbar.dispose();
 });
 
-test('direct selection applies extension and manipulation eligibility across mode switches', () => {
+test('direct selection applies tool eligibility across mode switches', () => {
     const f = fixture();
     f.sport.display(f.extension, true);
     click(f.body, 'Extensions');
@@ -293,6 +293,16 @@ test('direct selection applies extension and manipulation eligibility across mod
     assert.equal(f.selector.request.eligible(f.extension), false);
 
     click(f.body, 'Manipulation');
+    assert.equal(f.selector.request.eligible(f.actor), false);
+    assert.equal(f.selector.request.eligible(f.extension), true);
+    click(f.body, 'Selection: Direct');
+    assert.equal(findButton(f.body, 'Table'), undefined);
+    assert.ok(findButton(f.body, 'Proxy'));
+    click(f.body, 'Selection: List');
+    assert.equal(f.selector.request.eligible(f.actor), false);
+    assert.equal(f.selector.request.eligible(f.extension), true);
+
+    click(f.body, 'Characteristics');
     assert.equal(f.selector.request.eligible(f.actor), false);
     assert.equal(f.selector.request.eligible(f.extension), true);
     click(f.body, 'Selection: Direct');

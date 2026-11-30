@@ -281,7 +281,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     }
 
     function characteristics() {
-        selectActor('Select an actor', () => true, showCharacteristics, undefined,
+        selectActor('Select an actor', actor => sport.isExtension(actor), showCharacteristics, undefined,
             actor => sport.isExtension(actor) && sport.isDisplayed(actor));
     }
 
