@@ -158,7 +158,11 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
             if (!uniform) return;
             const previous = uniform.value;
             uniform.value = true;
-            endHover = () => { uniform.value = previous; };
+            sport.setExtensionSupportHighlight(actor);
+            endHover = () => {
+                uniform.value = previous;
+                sport.setExtensionSupportHighlight(actor);
+            };
         };
         element.onmouseleave = clearHover;
     }
@@ -186,6 +190,10 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         view('Extensions');
         button(panel, 'Create extension', createExtension);
         button(panel, 'Edit extension', editExtension);
+        button(panel, sport.extensionSupportsVisible ? 'Hide Supports' : 'Show Supports', () => {
+            sport.setExtensionSupportsVisible(!sport.extensionSupportsVisible);
+            extensions();
+        });
     }
 
     function createExtension() {

@@ -21,9 +21,11 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
             this.texturePassQuad = { geometry: disposable() };
             this.texturePassMaterial = disposable();
             this.canvasTextTexture = { texture: disposable() };
+            this.supportVisible = true;
         }
         addRelationship() {}
         setOtherActor() {}
+        setSupportVisible(visible) { this.supportVisible = visible; }
     }
     class VolumeEffects {
         constructor() { this.line = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()); scene.add(this.line); }
@@ -86,6 +88,31 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         assert.deepEqual(sport.actors, [ball, target]);
         assert.equal(sport.extensionsFromActor.size, 0);
 
+        const unusedHelper = ball.userData.proxyForSurfaceEffects;
+        sport.setExtensionSupportsVisible(false);
+        assert.equal(unusedHelper.material.visible, false);
+        assert.equal(ball.material.visible, true);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(unusedHelper.material.visible, true);
+        sport.setExtensionSupportsVisible(false);
+        await sport.set({
+            ...description,
+            relationships: [
+                ...description.relationships,
+                { actors: ['Ball', 'Target'], types: [SportActorInterationTypes.PROJECTION] },
+                { actors: ['Target', 'Ball'], types: [SportActorInterationTypes.PROJECTION] },
+            ],
+        });
+        const ballHelper = ball.userData.proxyForSurfaceEffects;
+        assert.notEqual(ballHelper, unusedHelper);
+        assert.equal(ballHelper.material.visible, true);
+        assert.equal(sport.surfaceEffectsFromActor.get(ball).supportVisible, false);
+        assert.equal(ball.material.visible, true);
+        assert.equal(sport.surfaceEffectsFromActor.get(target).supportVisible, true);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(sport.surfaceEffectsFromActor.get(ball).supportVisible, true);
+        assert.equal(ball.material.visible, true);
+
         const discarded = sport.createExtensionPreview(ball, 'Plane Extrusion');
         assert.equal(sport.actors.includes(discarded), false);
         assert.equal(discarded.material.side, DoubleSide);
@@ -107,6 +134,59 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         assert.equal(second.name, 'Plane Extrusion - Ball - 2');
         assert.equal(sport.isDisplayed(first), true);
         assert.ok(sport.relationshipsFromActor.get(target).has(first));
+        const volume = sport.createExtension(ball, 'Volume Extrusion');
+        const volumeEffects = sport.volumeEffectsFromActor.get(volume);
+        volumeEffects.line.visible = true;
+        const volumeLayer = volume.layers.mask;
+        sport.setExtensionSupportsVisible(false);
+        assert.equal(sport.surfaceEffectsFromActor.get(first).supportVisible, false);
+        assert.equal(first.material.visible, true);
+        assert.equal(volume.material.visible, false);
+        assert.equal(volumeEffects.line.visible, true);
+        assert.equal(volume.layers.mask, volumeLayer);
+        const hiddenPreview = sport.createExtensionPreview(target, 'Enclosing');
+        assert.equal(hiddenPreview.material.visible, true);
+        const hidden = sport.createExtension(target, 'Enclosing', { preview: hiddenPreview });
+        assert.equal(hidden.material.visible, false);
+        hidden.material.uniforms = { isHighLighted: { value: true } };
+        sport.setExtensionSupportHighlight(hidden);
+        assert.equal(hidden.material.visible, true);
+        hidden.material.uniforms.isHighLighted.value = false;
+        sport.setExtensionSupportHighlight(hidden);
+        assert.equal(hidden.material.visible, false);
+        sport.display(hidden, false);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(sport.surfaceEffectsFromActor.get(first).supportVisible, true);
+        assert.equal(volume.material.visible, true);
+        assert.equal(hidden.material.visible, true);
+        assert.equal(sport.isDisplayed(hidden), false);
+        assert.equal(volumeEffects.line.visible, true);
+        sport.removeExtension(hidden);
+        sport.removeExtension(volume);
+        const opaqueSurface = sport.createExtension(target, 'Plane Extrusion');
+        opaqueSurface.material.transparent = false;
+        sport.setExtensionSupportsVisible(false);
+        assert.equal(opaqueSurface.material.transparent, true);
+        const hiddenState = sport.captureExtensionState(opaqueSurface);
+        sport.setCharacteristic(opaqueSurface, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        sport.restoreExtensionState(opaqueSurface, hiddenState);
+        sport.discardExtensionState(hiddenState);
+        assert.equal(opaqueSurface.material.transparent, true);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(opaqueSurface.material.transparent, false);
+        sport.setExtensionSupportsVisible(false);
+        sport.setCharacteristic(opaqueSurface, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(opaqueSurface.material.transparent, true);
+        sport.setCharacteristic(opaqueSurface, ReferentsCharacteristics.ALWAYS_VISIBLE, false);
+        assert.equal(opaqueSurface.material.transparent, false);
+        sport.removeExtension(opaqueSurface);
+        const alreadyInvisible = sport.createExtension(target, 'Inflated');
+        alreadyInvisible.material.visible = false;
+        sport.setExtensionSupportsVisible(false);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(alreadyInvisible.material.visible, false);
+        sport.removeExtension(alreadyInvisible);
         sport.visualizations.add(sport.relationshipsFromActor.get(first).get(target).get(SportActorInterationTypes.PROJECTION));
         sport.removeExtension(first);
         assert.equal(sport.relationshipsFromActor.get(target).has(first), false);
@@ -179,10 +259,22 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         const proxy = sport.createExtension(ball, 'Proxy');
         const helper = proxy.userData.proxyForSurfaceEffects;
         assert.ok(helper);
+        sport.setExtensionSupportsVisible(false);
+        assert.equal(proxy.material.visible, true);
+        assert.equal(helper.material.visible, true);
+        assert.equal(sport.surfaceEffectsFromActor.get(proxy).supportVisible, false);
+        const hiddenProxy = sport.createExtension(ball, 'Proxy');
+        assert.equal(hiddenProxy.material.visible, true);
+        assert.equal(hiddenProxy.userData.proxyForSurfaceEffects.material.visible, true);
+        assert.equal(sport.surfaceEffectsFromActor.get(hiddenProxy).supportVisible, false);
+        sport.removeExtension(hiddenProxy);
+        sport.setExtensionSupportsVisible(true);
+        assert.equal(sport.surfaceEffectsFromActor.get(proxy).supportVisible, true);
         sport.removeExtension(proxy);
         assert.equal(sportSpecificAssets.nonPhysics.includes(helper), false);
         assert.equal(ball.userData.proxy, undefined);
 
+        sport.setExtensionSupportsVisible(false);
         sport.setScoringExtensionsEnabled(true);
         assert.equal(sport.scoringExtensions.size, 22);
         for (const actor of [ball, target]) {
@@ -190,12 +282,17 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
             assert.equal(generated.length, 11);
             assert.equal(generated.filter(item => item.name.startsWith('Plane Extrusion')).length, 6);
             assert.ok(generated.every(item => !sport.isDisplayed(item)));
+            const surface = generated.find(item => sport.surfaceEffectsFromActor.has(item));
+            assert.equal(sport.surfaceEffectsFromActor.get(surface).supportVisible, false);
+            const wireframe = generated.find(item => item.userData.extensionShape === 'Volume Extrusion');
+            assert.equal(wireframe.material.visible, false);
         }
         sport.setScoringExtensionsEnabled(true);
         assert.equal(sport.scoringExtensions.size, 22);
         const duringScoring = sport.createExtension(ball, 'Inflated');
         sport.setScoringExtensionsEnabled(false);
         assert.equal(sport.scoringExtensions.size, 0);
+        sport.setExtensionSupportsVisible(true);
         assert.deepEqual(sport.extensionsFromActor.get(ball), [second, duringScoring]);
         assert.equal(sport.extensionsFromActor.has(target), false);
         assert.equal(sport.actors.includes(second), true);

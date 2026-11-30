@@ -181,6 +181,9 @@ class Sport {
         this.directReferentSelection = true;
         this.scoringExtensionsEnabled = false;
         this.extensionPreviews = new Map();
+        this.extensionSupportsVisible = true;
+        this.hiddenSupportMaterials = new WeakMap();
+        this.hiddenSupportTransparency = new WeakMap();
     }
 
     /**
@@ -306,6 +309,7 @@ class Sport {
                     if (!this.surfaceEffectsFromActor.has(actor1)) this.surfaceEffectsFromActor.set(actor1, new SurfaceEffects(actor1));
                     relationship = new SportActorRelationship(relationshipType, actor1, actor2, this.surfaceEffectsFromActor.get(actor1), contactCondition);
                     this.surfaceEffectsFromActor.get(actor1).setOtherActor(actor2);
+                    this.#updateEffectHelper(actor1);
                 }
                 if (!this.relationshipsFromActor.get(actor1).has(actor2)) this.relationshipsFromActor.get(actor1).set(actor2, new Map());
                 if (!this.relationshipsFromActor.get(actor2).has(actor1)) this.relationshipsFromActor.get(actor2).set(actor1, new Map());
@@ -586,11 +590,119 @@ class Sport {
                 this.#addRelationship(relationship.types, params, extension, extension.name, other, relationship.actors[1]);
             }
             this.selector?.updateObjectShaders([extension], false);
+            this.#updateExtensionSupport(extension);
         } catch (error) {
             this.removeExtension(extension);
             throw error;
         }
         return extension;
+    }
+
+    setExtensionSupportsVisible(visible) {
+        if (typeof visible !== "boolean") throw new Error("Support visibility must be a boolean.");
+        this.extensionSupportsVisible = visible;
+        if (this.actors) {
+            for (const actor of this.actors) {
+                if (!this.isExtension(actor)) this.#updateEffectHelper(actor);
+            }
+        }
+        if (!this.extensionsFromActor) return;
+        for (const extensions of this.extensionsFromActor.values()) {
+            for (const extension of extensions) this.#updateExtensionSupport(extension);
+        }
+    }
+
+    setExtensionSupportHighlight(actor) {
+        if (actor && this.isExtension(actor) && !this.extensionSupportsVisible) {
+            this.#updateExtensionSupport(actor);
+        }
+    }
+
+    #updateExtensionSupport(extension) {
+        this.#updateEffectHelper(extension);
+        if (this.isProxyExtension(extension)) return;
+        const effects = this.surfaceEffectsFromActor.get(extension);
+        if (effects) this.#updateSurfaceEffectSupport(effects);
+        const uniforms = extension.material?.uniforms;
+        const highlighted = ["isPreSelected", "isSelected", "isHighLighted"]
+            .some(name => uniforms?.[name]?.value);
+        extension.traverse(child => {
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            for (const material of materials.filter(Boolean)) {
+                if (effects && material === effects.surface.material) continue;
+                if (this.extensionSupportsVisible) {
+                    if (this.hiddenSupportMaterials.has(material)) {
+                        material.visible = this.hiddenSupportMaterials.get(material);
+                        this.hiddenSupportMaterials.delete(material);
+                    }
+                } else {
+                    if (!this.hiddenSupportMaterials.has(material)) {
+                        this.hiddenSupportMaterials.set(material, material.visible);
+                    }
+                    material.visible = this.hiddenSupportMaterials.get(material) && highlighted;
+                }
+            }
+        });
+    }
+
+    #updateEffectHelper(actor) {
+        const surface = actor.userData.proxyForSurfaceEffects;
+        if (!surface) return;
+        const material = surface.material;
+        const effects = this.surfaceEffectsFromActor.get(actor);
+        if (effects?.surface === surface) {
+            if (this.hiddenSupportMaterials.has(material)) {
+                material.visible = this.hiddenSupportMaterials.get(material);
+                this.hiddenSupportMaterials.delete(material);
+            }
+            this.#updateSurfaceEffectSupport(effects);
+        } else if (this.extensionSupportsVisible) {
+            if (this.hiddenSupportMaterials.has(material)) {
+                material.visible = this.hiddenSupportMaterials.get(material);
+                this.hiddenSupportMaterials.delete(material);
+            }
+        } else {
+            if (!this.hiddenSupportMaterials.has(material)) {
+                this.hiddenSupportMaterials.set(material, material.visible);
+            }
+            material.visible = false;
+        }
+    }
+
+    #updateSurfaceEffectSupport(effects) {
+        const material = effects.surface.material;
+        if (this.extensionSupportsVisible) {
+            if (this.hiddenSupportTransparency.has(material)) {
+                const transparent = this.hiddenSupportTransparency.get(material);
+                this.hiddenSupportTransparency.delete(material);
+                this.#setMaterialTransparency(material, transparent);
+            }
+        } else {
+            if (!this.hiddenSupportTransparency.has(material)) {
+                this.hiddenSupportTransparency.set(material, material.transparent);
+            }
+            if (!material.transparent) {
+                material.transparent = true;
+                material.needsUpdate = true;
+            }
+        }
+        effects.setSupportVisible(this.extensionSupportsVisible);
+    }
+
+    #materialTransparency(material) {
+        return this.hiddenSupportTransparency.has(material) ?
+            this.hiddenSupportTransparency.get(material) : material.transparent;
+    }
+
+    #setMaterialTransparency(material, transparent) {
+        if (this.hiddenSupportTransparency.has(material)) {
+            this.hiddenSupportTransparency.set(material, transparent);
+            transparent = true;
+        }
+        if (material.transparent !== transparent) {
+            material.transparent = transparent;
+            material.needsUpdate = true;
+        }
     }
 
     getExtensionPosePresets(extension) {
@@ -658,7 +770,7 @@ class Sport {
             objects.push({
                 child, properties, layerMask: child.layers.mask, renderOrder: child.renderOrder,
                 materials: materials.map(material => ({
-                    material, side: material.side, depthTest: material.depthTest, transparent: material.transparent,
+                    material, side: material.side, depthTest: material.depthTest, transparent: this.#materialTransparency(material),
                 })),
             });
         });
@@ -697,7 +809,7 @@ class Sport {
             for (const item of materials) {
                 item.material.side = item.side;
                 item.material.depthTest = item.depthTest;
-                item.material.transparent = item.transparent;
+                this.#setMaterialTransparency(item.material, item.transparent);
                 item.material.needsUpdate = true;
             }
         }
@@ -799,13 +911,13 @@ class Sport {
                     if (!this.renderOrderCounter) this.renderOrderCounter = 999;
                     actor.renderOrder = this.renderOrderCounter;
                     this.renderOrderCounter++;
-                    actor.userData.originalTransparence = actor.material.transparent;
-                    actor.material.transparent = true;
+                    actor.userData.originalTransparence = this.#materialTransparency(actor.material);
+                    this.#setMaterialTransparency(actor.material, true);
                 }
                 else {
                     actor.material.depthTest = true;
                     actor.renderOrder = actor.userData.originalRenderOrder;
-                    actor.material.transparent = actor.userData.originalTransparence;
+                    this.#setMaterialTransparency(actor.material, actor.userData.originalTransparence);
                 }
                 const surfaceForEffects = this.getSurfaceForEffects(actor);
                 if (actor != surfaceForEffects) this.setCharacteristic(surfaceForEffects, characteristicType, value);
@@ -909,6 +1021,7 @@ class Sport {
         actor.userData.proxyForSurfaceEffects = proxyForSurfaceEffects;
         this.#initCharacteristics(proxyForSurfaceEffects);
         if (this.isProxyExtension(actor)) proxyForSurfaceEffects.userData.actorFromProxyExtension = this.getSurfaceForEffects(this.getActorFromProxyExtension(actor));
+        this.#updateEffectHelper(actor);
     }
 
     /**

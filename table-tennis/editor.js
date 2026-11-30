@@ -37,6 +37,8 @@ export class ObjectSelector {
                 mesh.material.uniforms = {};
             }
             mesh.material.uniforms.isHighLighted ??= { value: false };
+            mesh.material.uniforms.isPreSelected ??= { value: false };
+            mesh.material.uniforms.isSelected ??= { value: false };
 
             let prevOnBeforeCompile = null;
             if (mesh.material.onBeforeCompile) prevOnBeforeCompile = mesh.material.onBeforeCompile;
@@ -49,8 +51,8 @@ export class ObjectSelector {
                 shader => {
                     if (prevOnBeforeCompile) prevOnBeforeCompile(shader);
 
-                    shader.uniforms.isPreSelected = { value: false };
-                    shader.uniforms.isSelected = { value: false };
+                    shader.uniforms.isPreSelected = mesh.material.uniforms.isPreSelected;
+                    shader.uniforms.isSelected = mesh.material.uniforms.isSelected;
                     shader.uniforms.isHighLighted = mesh.material.uniforms.isHighLighted;
                     if (!shader.fragmentShader.includes("uTime")) {
                         shader.fragmentShader = shader.fragmentShader.replace(
@@ -174,7 +176,10 @@ export class ObjectSelector {
 
     setHighlight(actor, name, value) {
         const uniform = actor?.material?.uniforms?.[name];
-        if (uniform) uniform.value = value;
+        if (uniform) {
+            uniform.value = value;
+            sport.setExtensionSupportHighlight(actor);
+        }
     }
 
     requestSelection(eligible, onSelect) {

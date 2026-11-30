@@ -98,12 +98,15 @@ function fixture(duplicateExtensions = false) {
     const sport = {
         actors: [actor, other, extension],
         directReferentSelection: true,
+        extensionSupportsVisible: true,
         relationshipsFromActor,
         extensionsFromActor: new Map([[actor, [extension]]]),
         extensionPreviews: new Map(),
         characteristicsFromActor: new Map([[extension, new Map([[0, characteristic]])]]),
         visualizations: new VisualizationRegistry(relationshipsFromActor),
         isExtension: item => !!item.userData.isExtension,
+        setExtensionSupportsVisible: visible => { sport.extensionSupportsVisible = visible; },
+        setExtensionSupportHighlight() {},
         isDisplayed: item => !!item.userData.display,
         display: (item, value) => {
             item.userData.display = value;
@@ -319,6 +322,19 @@ test('toolbar creates an extension and offers its characteristics', () => {
     f.toolbar.dispose();
     assert.equal(f.body.children.length, 0);
     assert.equal(f.selector.request, null);
+});
+
+test('extensions panel toggles global support visibility', () => {
+    const f = fixture();
+    click(f.body, 'Extensions');
+    assert.ok(findButton(f.body, 'Hide Supports'));
+    click(f.body, 'Hide Supports');
+    assert.equal(f.sport.extensionSupportsVisible, false);
+    assert.ok(findButton(f.body, 'Show Supports'));
+    click(f.body, 'Show Supports');
+    assert.equal(f.sport.extensionSupportsVisible, true);
+    assert.ok(findButton(f.body, 'Hide Supports'));
+    f.toolbar.dispose();
 });
 
 test('abandoning previews and unconfirmed creations removes them', () => {

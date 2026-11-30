@@ -48,6 +48,7 @@ export class SurfaceEffects {
         this.metadataDirection = new Vector3();
         this.metadataRotation = new Quaternion();
         this.metadataSpeeds = new WeakMap();
+        this.supportVisibility = { value: true };
         // surface.material = new MeshStandardMaterial();
         let prevOnBeforeCompile = null;
         if (this.surface.material.onBeforeCompile) prevOnBeforeCompile = this.surface.material.onBeforeCompile;
@@ -71,6 +72,9 @@ export class SurfaceEffects {
             shader.uniforms.showShadow = { value: false };
             shader.uniforms.metaDataTexture = { value: this.canvasTextTexture.texture };
             shader.uniforms.surfaceScaling = { value: this.surface.scale };
+            shader.uniforms.showExtensionSupport = this.supportVisibility;
+            const highlighted = this.surface.material.uniforms?.isHighLighted ?
+                "(isPreSelected || isSelected || isHighLighted)" : "false";
 
 
             const markerPosesArray = [];
@@ -134,6 +138,7 @@ export class SurfaceEffects {
                 uniform int bounceMode;
                 uniform vec3 otherActorPosition;
                 uniform bool showShadow;
+                uniform bool showExtensionSupport;
 
                 #define MAX_NUM_MARKERS `+ MAX_NUM_MARKERS +/*glsl */`
 
@@ -325,6 +330,16 @@ export class SurfaceEffects {
                 // gl_FragColor = vec4(vUv, 0., 1.);
 
                 gl_FragColor.a = opacity;
+                if (!showExtensionSupport && !` + highlighted + /*glsl */`) {
+                    vec4 visualization = texture(displayTexture, vUv);
+                    gl_FragColor.a = clamp(visualization.a, 0., 1.);
+                    if (bounceMode == RIPPLE && visualization.a < 0.) {
+                        gl_FragColor.a = clamp(-visualization.a * 10., 0., 1.);
+                    } else if (visualization.a > 0.) {
+                        gl_FragColor.rgb = visualization.a >= 10. ?
+                            mix(RED, GREEN, getBounceScore(vWorldPos)).rgb : visualization.rgb;
+                    }
+                }
                 if (showShadow) {
                     vec3 fragToOther = otherActorPosition - vWorldPos;
                     vec3 normalizedVNormal = normalize(vNormal);
@@ -341,6 +356,7 @@ export class SurfaceEffects {
                 vec4 metaDataColor = texture(metaDataTexture, vUv*surfaceScaling.xy + vec2(0, -1.) * surfaceScaling.xy + vec2(0., 1.));
                 if(metaDataColor.a > 0.1) gl_FragColor = metaDataColor;
                 if (isInMarker(vWorldPos)) gl_FragColor = vec4(1., 0., 0., 1.);
+                if (!showExtensionSupport && !` + highlighted + /*glsl */` && gl_FragColor.a <= 0.) discard;
 
                 // gl_FragColor = vec4(1., 0., 0., 1.);
 
@@ -363,6 +379,10 @@ export class SurfaceEffects {
     setOtherActor(actor) {
         this.otherActor = actor;
         this.otherActor.userData.speed = this.prevSpeed;
+    }
+
+    setSupportVisible(visible) {
+        this.supportVisibility.value = visible;
     }
 
 
