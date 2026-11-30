@@ -175,7 +175,8 @@ Released under the MIT license
             font-weight: bold;
         }
 
-        .authoring-back {
+        .authoring-back,
+        .authoring-confirm {
             align-self: flex-start;
             border: 1px solid #96a9b5 !important;
             color: #cbe4f3 !important;
@@ -184,6 +185,28 @@ Released under the MIT license
 
         .authoring-back::before {
             content: "\2190  ";
+        }
+
+        .authoring-confirm-actions {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            position: sticky;
+            bottom: 0;
+            padding-top: 8px;
+            background: rgb(35, 35, 35);
+        }
+
+        .authoring-confirm-cancel {
+            background: #a33333;
+            border-color: #e58b8b !important;
+            color: #fff !important;
+        }
+
+        .authoring-confirm-ok {
+            background: #287c49;
+            border-color: #82d7a2 !important;
+            color: #fff !important;
         }
 
         .authoring-parameter,
