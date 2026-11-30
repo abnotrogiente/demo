@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BackSide, DoubleSide } from 'three';
+import { BackSide, DoubleSide, Object3D } from 'three';
+import { findIntersectedActor } from './actorSelection.js';
 import { createAuthoringToolbar } from './selectionPanelUI.js';
 import { registerParameter } from './parameterControls.js';
 import { VisualizationRegistry } from './visualizationRegistry.js';
@@ -265,10 +266,11 @@ test('toolbar adds, edits and removes the same relationship from either actor', 
 
 test('manipulation and characteristics operate on selected actors', () => {
     const f = fixture();
+    f.sport.display(f.extension, true);
     click(f.body, 'Manipulation');
-    f.selector.select(f.actor);
+    f.selector.select(f.extension);
     click(f.body, 'translate');
-    assert.equal(f.mover.mesh, f.actor);
+    assert.equal(f.mover.mesh, f.extension);
     click(f.body, 'Characteristics');
     assert.equal(f.mover.mesh, undefined);
     f.selector.select(f.actor);
@@ -276,6 +278,45 @@ test('manipulation and characteristics operate on selected actors', () => {
     click(f.body, 'ENABLED');
     assert.deepEqual(f.sport.lastCharacteristic, [f.actor, 0, true, 'facing']);
     f.toolbar.dispose();
+});
+
+test('direct selection applies extension and manipulation eligibility across mode switches', () => {
+    const f = fixture();
+    f.sport.display(f.extension, true);
+    click(f.body, 'Extensions');
+    assert.equal(f.selector.request.eligible(f.actor), true);
+    assert.equal(f.selector.request.eligible(f.extension), false);
+    click(f.body, 'Selection: Direct');
+    assert.ok(findButton(f.body, 'Table'));
+    assert.equal(findButton(f.body, 'Proxy'), undefined);
+    click(f.body, 'Selection: List');
+    assert.equal(f.selector.request.eligible(f.extension), false);
+
+    click(f.body, 'Manipulation');
+    assert.equal(f.selector.request.eligible(f.actor), false);
+    assert.equal(f.selector.request.eligible(f.extension), true);
+    click(f.body, 'Selection: Direct');
+    assert.equal(findButton(f.body, 'Table'), undefined);
+    assert.ok(findButton(f.body, 'Proxy'));
+    click(f.body, 'Selection: List');
+    assert.equal(f.selector.request.eligible(f.actor), false);
+    assert.equal(f.selector.request.eligible(f.extension), true);
+    f.toolbar.dispose();
+});
+
+test('raycast hits belong to the nearest actor, not an eligible ancestor', () => {
+    const actor = new Object3D();
+    const extension = new Object3D();
+    const child = new Object3D();
+    actor.add(extension);
+    extension.add(child);
+    const actors = [actor, extension];
+    const hits = [{ object: child, distance: 1 }, { object: actor, distance: 2 }];
+
+    assert.equal(findIntersectedActor(hits, actors, [actor], Infinity), actor);
+    assert.equal(findIntersectedActor(hits.slice(0, 1), actors, [actor], Infinity), null);
+    assert.equal(findIntersectedActor(hits, actors, [extension], Infinity), extension);
+    assert.equal(findIntersectedActor(hits, actors, [extension], 1), null);
 });
 
 test('actor lists distinguish extensions with identical names', () => {

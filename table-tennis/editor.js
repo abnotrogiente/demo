@@ -3,6 +3,7 @@ import { config } from "./config";
 import { sport } from "./sport";
 import { createAuthoringToolbar } from "./selectionPanelUI";
 import { referentMover } from "./manipulation";
+import { findIntersectedActor } from "./actorSelection.js";
 
 export class ObjectSelector {
     constructor() {
@@ -133,16 +134,10 @@ export class ObjectSelector {
                 }
             });
             const candidates = sport.actorsNoBoundingBox.filter(eligible);
-            const candidateSet = new Set(candidates);
-            for (const hit of this.rayCaster.intersectObjects(candidates, true)) {
-                if (hit.distance >= nearestDistance) break;
-                let actor = hit.object;
-                while (actor && !candidateSet.has(actor)) actor = actor.parent;
-                if (actor) {
-                    this.preSelectedMesh = actor;
-                    break;
-                }
-            }
+            const intersectedActor = findIntersectedActor(
+                this.rayCaster.intersectObjects(candidates, true), sport.actors, candidates, nearestDistance
+            );
+            if (intersectedActor) this.preSelectedMesh = intersectedActor;
             this.setHighlight(this.preSelectedMesh, 'isPreSelected', true);
         };
 

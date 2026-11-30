@@ -173,8 +173,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     }
 
     function extensions() {
-        selectActor('Select an actor to extend', () => true, showExtensions, undefined,
-            actor => !sport.isExtension(actor));
+        selectActor('Select an actor to extend', actor => !sport.isExtension(actor), showExtensions);
     }
 
     function editParameters(item, back, onChange = () => {}) {
@@ -262,7 +261,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     }
 
     function manipulation() {
-        selectActor('Select an actor to manipulate', () => true, actor => {
+        selectActor('Select an actor to manipulate', actor => sport.isExtension(actor), actor => {
             view(`Manipulate: ${actorName(actor)}`, manipulation);
             const buttons = [];
             referentMover.toolNames.forEach(tool => {
