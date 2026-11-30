@@ -5,7 +5,7 @@ import { Scene } from "three";
 import { tableDimensions } from "./constants";
 import { config } from "./config";
 import { sport, SportActorRelationship } from "./sport";
-import { CanvasTextTexture } from "./canvasTextTexture";
+import { CanvasTextTexture, projectVectorOnSurface } from "./canvasTextTexture";
 import { startExplosion } from "./explosion";
 
 
@@ -45,6 +45,9 @@ export class SurfaceEffects {
         this.speed = new Vector3();
         this.prevSpeed = new Vector3();
         this.tmpvec3 = new Vector3();
+        this.metadataDirection = new Vector3();
+        this.metadataRotation = new Quaternion();
+        this.metadataSpeeds = new WeakMap();
         // surface.material = new MeshStandardMaterial();
         let prevOnBeforeCompile = null;
         if (this.surface.material.onBeforeCompile) prevOnBeforeCompile = this.surface.material.onBeforeCompile;
@@ -673,14 +676,20 @@ export class SurfaceEffects {
         if (prevBouceMode != this.bounceMode) this.#cleanTextures();
     }
 
-    #updateInformations() {
-        const active = this.relationships.get(SportActorInterationTypes.METADATA)
-            .filter(relationship => relationship.params.metaData.value !== MetaDataModes.NONE);
+    #updateInformations(dt) {
+        const relationships = this.relationships.get(SportActorInterationTypes.METADATA);
+        relationships.forEach(relationship => {
+            if (relationship.params.glyph.value !== GlyphModes.ARROW ||
+                relationship.params.metaData.value !== MetaDataModes.SPEED) this.metadataSpeeds.delete(relationship);
+        });
+        const active = relationships.filter(relationship => relationship.params.metaData.value !== MetaDataModes.NONE);
         if (!active.length) {
             if (this.canvasTextTexture.text) this.canvasTextTexture.setText("");
             return;
         }
-        active.forEach(relationship => this.#updateMetaDataRelationship(relationship));
+        const otherActor = this.otherActor;
+        active.forEach(relationship => this.#updateMetaDataRelationship(relationship, dt));
+        this.otherActor = otherActor;
     }
 
     update(t, dt) {
@@ -702,7 +711,7 @@ export class SurfaceEffects {
         // }
         this.#updateProjections();
         this.#updateContacts();
-        this.#updateInformations();
+        this.#updateInformations(dt);
         if (config.paused) return;
         this.#texturePass(dt);
         if (this.shader) this.shader.uniforms.uTime.value = t;
@@ -713,16 +722,32 @@ export class SurfaceEffects {
      * 
      * @param {SportActorRelationship} informationRelationship 
      */
-    #updateMetaDataRelationship(informationRelationship) {
+    #updateMetaDataRelationship(informationRelationship, dt) {
         this.otherActor = informationRelationship.actor2;
-        const { value, unit } = MetaDataValueFromModeAndActor.get(informationRelationship.params.metaData.value)(this.otherActor);
+        const mode = informationRelationship.params.metaData.value;
+        const glyph = informationRelationship.params.glyph.value;
+        let value, unit;
+        if (glyph === GlyphModes.ARROW && mode === MetaDataModes.SPEED) {
+            let sample = this.metadataSpeeds.get(informationRelationship);
+            if (!sample) {
+                sample = { position: this.otherActor.getWorldPosition(new Vector3()), velocity: new Vector3() };
+                this.metadataSpeeds.set(informationRelationship, sample);
+            }
+            const position = this.otherActor.getWorldPosition(this.metadataDirection);
+            if (!config.paused && dt > 0) sample.velocity.subVectors(position, sample.position).multiplyScalar(3.6 / dt);
+            sample.position.copy(position);
+            value = sample.velocity;
+            unit = "km/h";
+        } else {
+            ({ value, unit } = MetaDataValueFromModeAndActor.get(mode)(this.otherActor));
+        }
         if (informationRelationship.params.metaData.value == MetaDataModes.SCORE) {
             console.log("SCORE METADATA : " + value + ", actor name : " + this.otherActor.name + ", userdata score : " + this.otherActor.userData.score);
         }
         let val = value;
         if (val === undefined) return;
 
-        switch (informationRelationship.params.glyph.value) {
+        switch (glyph) {
             case GlyphModes.TEXT:
                 this.otherActor = informationRelationship.actor2;
                 if (val.isVector3) val = val.length();
@@ -730,6 +755,17 @@ export class SurfaceEffects {
                 // val = this.speed.length(); // TODO ça devrait degager, le haut devrait suffire, pourquoi le haut n'est pas bon ?
                 if (typeof (val) === "number") val = Math.round(val * 10) / 10;
                 this.canvasTextTexture.setText("" + val + "" + unit);
+                break;
+            case GlyphModes.ARROW:
+                if (!val.isVector3) {
+                    this.canvasTextTexture.setText("Arrow requires position or speed");
+                    break;
+                }
+                this.metadataDirection.copy(val);
+                if (informationRelationship.params.metaData.value === MetaDataModes.POSITION && this.otherActor.parent) {
+                    this.metadataDirection.applyQuaternion(this.otherActor.parent.getWorldQuaternion(this.metadataRotation));
+                }
+                this.canvasTextTexture.setArrow(projectVectorOnSurface(this.metadataDirection, this.surface), val.length(), unit);
                 break;
             default:
                 break;

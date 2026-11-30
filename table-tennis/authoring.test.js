@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BackSide, Object3D } from 'three';
+import { BackSide, Mesh, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { findIntersectedActor } from './actorSelection.js';
+import { CanvasTextTexture, projectVectorOnSurface } from './canvasTextTexture.js';
+import { BounceModes, EnableModes, GlyphModes, MetaDataModes, SportActorInterationTypes } from './constants.js';
 import { createAuthoringToolbar } from './selectionPanelUI.js';
 import { registerParameter } from './parameterControls.js';
 import { VisualizationRegistry } from './visualizationRegistry.js';
@@ -77,7 +79,9 @@ function fixture(duplicateExtensions = false) {
         actor1: actor,
         actor2: other,
         name: 'Projection',
+        type: SportActorInterationTypes.PROJECTION,
         params: {
+            instantaneous: { value: false, default: false, enum: EnableModes },
             trace: { value: false, default: false, enum: { ENABLED: true, DISABLED: false } },
         },
     };
@@ -349,15 +353,22 @@ test('toolbar adds, edits and removes the same relationship from either actor', 
     f.selector.select(f.other);
     click(f.body, 'Table');
     click(f.body, 'Projection');
+    assert.deepEqual(f.sport.visualizations.list(), []);
+    click(f.body, 'Decal');
+    click(f.body, 'Trace projection');
     assert.deepEqual(f.sport.visualizations.list(), [f.relationship]);
-    click(f.body, 'ENABLED');
     assert.equal(f.relationship.params.trace.value, true);
     click(f.body, 'Visualizations');
     click(f.body, 'Visualizations');
     click(f.body, 'Edit visualization');
-    click(f.body, 'Table / Ball - Projection');
-    click(f.body, 'DISABLED');
+    click(f.body, 'Table / Ball - Projection - Trace projection');
+    assert.equal(findButton(f.body, 'Trace projection').attributes['aria-pressed'], 'true');
+    click(f.body, 'Back');
+    click(f.body, 'Glyph');
+    click(f.body, 'Instantaneous projection');
     assert.equal(f.relationship.params.trace.value, false);
+    assert.equal(f.relationship.params.instantaneous.value, true);
+    click(f.body, 'Back');
     click(f.body, 'Back');
     click(f.body, 'Back');
     click(f.body, 'Remove visualization');
@@ -365,6 +376,204 @@ test('toolbar adds, edits and removes the same relationship from either actor', 
     assert.deepEqual(f.sport.visualizations.list(), []);
     assert.equal(f.sport.visualizations.isSuppressed(f.relationship), true);
     f.toolbar.dispose();
+});
+
+test('visualization choices are filtered by relationship and pattern and set their modes', () => {
+    const cases = [
+        ['Glyph', 'Color', 'bounce', BounceModes.COLOR],
+        ['Glyph', 'Color Temp', 'bounce', BounceModes.COLOR_TEMP],
+        ['Decal', 'Heatmap', 'bounce', BounceModes.HEATMAP],
+        ['Physics', 'Ripples', 'bounce', BounceModes.RIPPLE],
+        ['Physics', 'Explosion', 'bounce', BounceModes.EXPLOSION],
+        ['Glyph', 'Instantaneous projection', 'instantaneous', true],
+        ['Decal', 'Trace projection', 'trace', true],
+    ];
+    for (const [pattern, name, parameter, value] of cases) {
+        const f = fixture();
+        const contact = parameter === 'bounce';
+        const relationship = contact ? {
+            actor1: f.actor, actor2: f.other, name: 'Contact', type: SportActorInterationTypes.CONTACT,
+            params: { bounce: { value: BounceModes.NONE, default: BounceModes.NONE, enum: BounceModes } },
+        } : f.relationship;
+        const types = f.sport.relationshipsFromActor.get(f.actor).get(f.other);
+        types.set(relationship.type, relationship);
+        click(f.body, 'Visualizations');
+        click(f.body, 'Add visualization');
+        f.selector.select(f.actor);
+        click(f.body, 'Ball');
+        click(f.body, relationship.name);
+        for (const choice of ['Glyph', 'Decal', 'Physics']) assert.ok(findButton(f.body, choice));
+        click(f.body, pattern);
+        assert.ok(findButton(f.body, name));
+        assert.equal(findButton(f.body, contact ? 'Trace projection' : 'Heatmap'), undefined);
+        assert.deepEqual(f.sport.visualizations.list(), []);
+        click(f.body, name);
+        assert.equal(relationship.params[parameter].value, value);
+        assert.deepEqual(f.sport.visualizations.list(), [relationship]);
+        const panel = f.body.children[0].children[1];
+        assert.equal(panel.children[0].children[0].textContent, `Choose a ${pattern} visualization`);
+        assert.equal(findButton(f.body, name).attributes['aria-pressed'], 'true');
+        assert.equal(findButton(f.body, name).style.background, 'rgba(56, 161, 105, 0.4)');
+        assert.equal(panel.children.some(child => child.textContent === 'No parameters available.'), false);
+        for (const option of ['NONE', 'COLOR', 'COLOR_TEMP', 'RIPPLE', 'EXPLOSION', 'HEATMAP', 'ENABLED', 'DISABLED']) {
+            assert.equal(findButton(f.body, option), undefined);
+        }
+        f.toolbar.dispose();
+    }
+
+    const f = fixture();
+    click(f.body, 'Visualizations');
+    click(f.body, 'Add visualization');
+    f.selector.select(f.actor);
+    click(f.body, 'Ball');
+    click(f.body, 'Projection');
+    click(f.body, 'Physics');
+    assert.ok(f.body.children[0].children[1].children.some(child =>
+        child.textContent === 'No visualizations available for this pattern.'));
+    click(f.body, 'Back');
+    assert.deepEqual(f.sport.visualizations.list(), []);
+    click(f.body, 'Glyph');
+    click(f.body, 'Instantaneous projection');
+    click(f.body, 'Back');
+    click(f.body, 'Decal');
+    click(f.body, 'Trace projection');
+    assert.equal(f.relationship.params.instantaneous.value, true);
+    assert.equal(f.relationship.params.trace.value, true);
+    assert.deepEqual(f.sport.visualizations.list(), [f.relationship]);
+    f.toolbar.dispose();
+});
+
+test('editing lists active visualizations separately and replaces only the selected one', () => {
+    const f = fixture();
+    f.relationship.params.instantaneous.value = true;
+    f.relationship.params.trace.value = true;
+    const contact = {
+        actor1: f.actor, actor2: f.other, name: 'Contact', type: SportActorInterationTypes.CONTACT,
+        params: { bounce: { value: BounceModes.RIPPLE, default: BounceModes.NONE, enum: BounceModes } },
+    };
+    f.sport.relationshipsFromActor.get(f.actor).get(f.other).set(contact.type, contact);
+    click(f.body, 'Visualizations');
+    click(f.body, 'Edit visualization');
+    assert.ok(findButton(f.body, 'Table / Ball - Projection - Instantaneous projection'));
+    assert.ok(findButton(f.body, 'Table / Ball - Projection - Trace projection'));
+    click(f.body, 'Table / Ball - Projection - Instantaneous projection');
+    assert.equal(findButton(f.body, 'Instantaneous projection').attributes['aria-pressed'], 'true');
+    assert.equal(findButton(f.body, 'Trace projection'), undefined);
+    click(f.body, 'Back');
+    assert.ok(findButton(f.body, 'Glyph'));
+    assert.ok(findButton(f.body, 'Decal'));
+    click(f.body, 'Decal');
+    assert.equal(findButton(f.body, 'Trace projection').attributes['aria-pressed'], 'false');
+    click(f.body, 'Trace projection');
+    assert.equal(f.relationship.params.instantaneous.value, false);
+    assert.equal(f.relationship.params.trace.value, true);
+    assert.equal(contact.params.bounce.value, BounceModes.RIPPLE);
+    assert.equal(findButton(f.body, 'Trace projection').attributes['aria-pressed'], 'true');
+    click(f.body, 'Back');
+    click(f.body, 'Back');
+    assert.equal(findButton(f.body, 'Table / Ball - Projection - Instantaneous projection'), undefined);
+    assert.ok(findButton(f.body, 'Table / Ball - Projection - Trace projection'));
+    click(f.body, 'Table / Ball - Contact - Ripples');
+    assert.equal(findButton(f.body, 'Ripples').attributes['aria-pressed'], 'true');
+    assert.equal(findButton(f.body, 'Color'), undefined);
+    assert.equal(findButton(f.body, 'Heatmap'), undefined);
+    click(f.body, 'Explosion');
+    assert.equal(contact.params.bounce.value, BounceModes.EXPLOSION);
+    assert.equal(findButton(f.body, 'Explosion').attributes['aria-pressed'], 'true');
+    assert.equal(findButton(f.body, 'Ripples').attributes['aria-pressed'], 'false');
+    click(f.body, 'Back');
+    click(f.body, 'Glyph');
+    click(f.body, 'Color');
+    assert.equal(contact.params.bounce.value, BounceModes.COLOR);
+    assert.equal(f.relationship.params.trace.value, true);
+    f.toolbar.dispose();
+});
+
+test('metadata glyph selection restricts arrows to vector metadata', () => {
+    const f = fixture();
+    const metadata = {
+        actor1: f.actor, actor2: f.other, name: 'Meta-data', type: SportActorInterationTypes.METADATA,
+        params: {
+            metaData: { value: MetaDataModes.NAME, default: MetaDataModes.NONE, enum: MetaDataModes },
+            glyph: { value: GlyphModes.TEXT, default: GlyphModes.TEXT, enum: GlyphModes },
+        },
+    };
+    f.sport.relationshipsFromActor.get(f.actor).get(f.other).set(metadata.type, metadata);
+    click(f.body, 'Visualizations');
+    click(f.body, 'Add visualization');
+    f.selector.select(f.actor);
+    click(f.body, 'Ball');
+    click(f.body, 'Meta-data');
+    click(f.body, 'Glyph');
+    assert.ok(findButton(f.body, 'Text'));
+    click(f.body, 'Arrow');
+    assert.equal(metadata.params.glyph.value, GlyphModes.ARROW);
+    assert.equal(metadata.params.metaData.value, MetaDataModes.NONE);
+    assert.equal(findButton(f.body, 'NAME'), undefined);
+    assert.equal(findButton(f.body, 'SCORE'), undefined);
+    assert.equal(findButton(f.body, 'TEXT'), undefined);
+    assert.equal(findButton(f.body, 'ARROW'), undefined);
+    click(f.body, 'SPEED');
+    assert.equal(metadata.params.metaData.value, MetaDataModes.SPEED);
+    click(f.body, 'Back');
+    click(f.body, 'Text');
+    assert.ok(findButton(f.body, 'NAME'));
+    click(f.body, 'NAME');
+    click(f.body, 'Back');
+    click(f.body, 'Arrow');
+    assert.equal(metadata.params.metaData.value, MetaDataModes.NONE);
+    click(f.body, 'Visualizations');
+    click(f.body, 'Visualizations');
+    click(f.body, 'Edit visualization');
+    click(f.body, 'Table / Ball - Meta-data - Arrow');
+    assert.equal(findButton(f.body, 'Arrow').attributes['aria-pressed'], 'true');
+    assert.equal(findButton(f.body, 'NAME'), undefined);
+    click(f.body, 'Text');
+    click(f.body, 'NAME');
+    click(f.body, 'Back');
+    click(f.body, 'Arrow');
+    assert.equal(metadata.params.metaData.value, MetaDataModes.NONE);
+    f.toolbar.dispose();
+});
+
+test('metadata arrows draw projected direction and magnitude and clear when changed to text', () => {
+    const calls = [];
+    const ctx = {};
+    for (const method of ['clearRect', 'fillText', 'beginPath', 'arc', 'fill', 'moveTo', 'lineTo', 'stroke']) {
+        ctx[method] = (...args) => calls.push([method, ...args]);
+    }
+    const previousDocument = globalThis.document;
+    globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+    try {
+        const canvas = new CanvasTextTexture({ width: 512, height: 512 });
+        canvas.setArrow(new Vector3(3, 4, 0), 5, 'm');
+        assert.deepEqual(calls.find(call => call[0] === 'fillText'), ['fillText', '5 m', 20, 20]);
+        assert.deepEqual(calls.find(call => call[0] === 'moveTo'), ['moveTo', 256, 256]);
+        assert.deepEqual(calls.find(call => call[0] === 'lineTo'), ['lineTo', 316, 176]);
+        calls.length = 0;
+        canvas.setArrow(new Vector3(0, 0, 2), 2, 'm');
+        assert.ok(calls.some(call => call[0] === 'arc'));
+        calls.length = 0;
+        canvas.setText('');
+        assert.ok(calls.some(call => call[0] === 'clearRect'));
+        assert.equal(canvas.text, '');
+        canvas.texture.dispose();
+    } finally {
+        globalThis.document = previousDocument;
+    }
+});
+
+test('metadata arrow projection follows rotated plane geometry and mesh transforms', () => {
+    const geometry = new PlaneGeometry(1, 1).rotateY(-Math.PI / 2);
+    const surface = new Mesh(geometry);
+    let projected = projectVectorOnSurface(new Vector3(0, 0, 2), surface);
+    assert.ok(Math.abs(projected.x - 2) < 1e-10);
+    assert.ok(Math.abs(projected.y) < 1e-10);
+    surface.rotateZ(Math.PI / 2);
+    projected = projectVectorOnSurface(new Vector3(-3, 0, 0), surface);
+    assert.ok(Math.abs(projected.x) < 1e-10);
+    assert.ok(Math.abs(projected.y - 3) < 1e-10);
+    geometry.dispose();
 });
 
 test('editing an extension supports characteristics, manipulation, visibility and removal', () => {

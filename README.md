@@ -5,11 +5,34 @@
 ```npm run dev```
 
 ## Table-tennis authoring
-Use the toolbar at the top of the table-tennis scene to show extensions, manage
-visualizations, manipulate actors, or edit their characteristics. The
-Selection button switches between clicking a visible actor and choosing from a
-list. For extensions, the list contains non-extension actors; for manipulation
-and characteristics, it contains displayed extensions. Visualization selection
-includes non-extensions and displayed extensions. Visualizations are configured on
-the existing relationships between actors; use Visualizations to add, edit, or
-remove them. Removing one restores its relationship parameters to their defaults.
+Use Extensions to create an extension by selecting a non-extension actor and a
+shape (hover to preview), then configure its characteristics and confirm with
+OK or discard with Cancel. Use Edit extension to change its characteristics or
+transform, choose pose presets, show or hide it, or remove it. OK keeps the
+changes; Cancel, closing the panel, or switching tools reverts them. OK and
+Cancel both close the panel.
+The Selection
+button switches between clicking a visible actor and choosing from a list; the
+extension list also includes hidden extensions. Referent scoring automatically
+creates its own extensions and removes them when scoring is disabled, without
+removing manually created extensions. Visualization selection includes
+non-extensions and displayed extensions. Visualizations are configured on
+the existing relationships between actors. To add one, select both actors and a
+relationship, then choose a pattern and one of its visualizations. Available
+choices depend on the relationship: contact offers Color and Color Temp (Glyph),
+Heatmap (Decal), and Ripples and Explosion (Physics); projection offers
+Instantaneous projection (Glyph) and Trace projection (Decal); metadata offers
+Text and Arrow (Glyph). After choosing a metadata glyph, select the information
+to display. Metadata arrows support position and speed: their direction is
+projected onto the surface, and their magnitude is shown numerically (the arrow
+length is capped). A dot indicates a zero or perpendicular direction.
+Use Visualizations to edit or remove a relationship's settings. Removing one
+restores all its relationship parameters to their defaults.
+Editing lists each active visualization separately; choosing a different
+visualization replaces the one being edited. Use Back to change its pattern.
+Choices without additional settings remain on the pattern page and turn green.
+Use Parameters on the toolbar to access video, pose, tracking, calibration,
+sport, referent-scoring, and visualization settings.
+
+Drag the video to move it, drag a corner to resize it proportionally, or click
+it to toggle fullscreen. Use Show Video in Parameters to hide or restore it.

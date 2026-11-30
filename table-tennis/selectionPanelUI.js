@@ -1,9 +1,30 @@
 import { createActionButton, createLabel, getModeName } from "./selectionPanelDom.js";
 import { renderParameters } from "./parameterControls.js";
 import { extensionShapes } from "./extendedReferents.js";
+import { BounceModes, EnableModes, GlyphModes, MetaDataModes, SportActorInterationTypes } from "./constants.js";
 
 const activeColor = 'rgba(56, 161, 105, 0.4)';
 const defaultColor = 'rgba(255,255,255,0.06)';
+const visualizationPatterns = ['Glyph', 'Decal', 'Physics'];
+const visualizationChoices = new Map([
+    [SportActorInterationTypes.CONTACT, [
+        { pattern: 'Glyph', name: 'Color', parameter: 'bounce', value: BounceModes.COLOR },
+        { pattern: 'Glyph', name: 'Color Temp', parameter: 'bounce', value: BounceModes.COLOR_TEMP },
+        { pattern: 'Decal', name: 'Heatmap', parameter: 'bounce', value: BounceModes.HEATMAP },
+        { pattern: 'Physics', name: 'Ripples', parameter: 'bounce', value: BounceModes.RIPPLE },
+        { pattern: 'Physics', name: 'Explosion', parameter: 'bounce', value: BounceModes.EXPLOSION },
+    ]],
+    [SportActorInterationTypes.PROJECTION, [
+        { pattern: 'Glyph', name: 'Instantaneous projection', parameter: 'instantaneous', value: EnableModes.ENABLED },
+        { pattern: 'Decal', name: 'Trace projection', parameter: 'trace', value: EnableModes.ENABLED },
+    ]],
+    [SportActorInterationTypes.METADATA, [
+        { pattern: 'Glyph', name: 'Text', parameter: 'glyph', value: GlyphModes.TEXT },
+        { pattern: 'Glyph', name: 'Arrow', parameter: 'glyph', value: GlyphModes.ARROW },
+    ]],
+]);
+const arrowMetadataModes = [MetaDataModes.NONE, MetaDataModes.POSITION, MetaDataModes.SPEED];
+
 export function createAuthoringToolbar({ sport, selector, referentMover }) {
     const baseName = actor => actor.userData.label || actor.name || 'Object';
     const actorName = actor => {
@@ -249,10 +270,17 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         addEditActions();
     }
 
-    function editParameters(item, back, onChange = () => {}, actor = null) {
-        view(item.name, back);
+    function editParameters(item, back, onChange = () => {}, actor = null, settings = {}) {
+        view(settings.title || item.name, back);
         editedExtension = actor;
-        const entries = Object.entries(item.params || {});
+        const isMetadata = item.type === SportActorInterationTypes.METADATA && !actor;
+        if (isMetadata && item.params.glyph.value === GlyphModes.ARROW) {
+            panel.appendChild(createLabel('Arrow supports position and speed metadata. Select one to display it.'));
+        } else if (isMetadata && item.params.metaData.value === MetaDataModes.NONE) {
+            panel.appendChild(createLabel('Select metadata to display.'));
+        }
+        const entries = Object.entries(item.params || {})
+            .filter(([name]) => !settings.hiddenParameters?.has(name));
         if (!entries.length) panel.appendChild(createLabel('No parameters available.'));
         entries.forEach(([name, param]) => {
             const group = document.createElement('div');
@@ -262,10 +290,19 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
             const options = document.createElement('div');
             options.className = 'authoring-options';
             Object.entries(param.enum || {}).forEach(([key, value]) => {
+                if (isMetadata && name === 'metaData' && item.params.glyph.value === GlyphModes.ARROW &&
+                    !arrowMetadataModes.includes(value)) return;
                 const option = button(options, key, () => {
                     if (param.value === value) return;
                     param.value = value;
                     onChange(name, value);
+                    if (isMetadata && name === 'glyph') {
+                        if (value === GlyphModes.ARROW && !arrowMetadataModes.includes(item.params.metaData.value)) {
+                            item.params.metaData.value = MetaDataModes.NONE;
+                        }
+                        editParameters(item, back, onChange, actor, settings);
+                        return;
+                    }
                     label.textContent = `${name}: ${key}`;
                     Array.from(options.children).forEach(child => {
                         const selected = child === option;
@@ -294,15 +331,31 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         if (!relationships.length) panel.appendChild(createLabel('No visualizations created.'));
         relationships.forEach(relationship => {
             const label = `${actorName(relationship.actor1)} / ${actorName(relationship.actor2)} - ${relationship.name}`;
-            button(panel, label, () => {
-                if (action === 'Remove') {
+            if (action === 'Remove') {
+                button(panel, label, () => {
                     sport.visualizations.remove(relationship);
                     listVisualizations(action);
-                } else {
+                });
+                return;
+            }
+            const choices = visualizationChoices.get(relationship.type);
+            if (!choices) {
+                button(panel, label, () => {
                     sport.visualizations.add(relationship);
                     editParameters(relationship, () => listVisualizations(action));
-                }
-            });
+                });
+                return;
+            }
+            const active = choices.filter(choice => relationship.params[choice.parameter].value === choice.value);
+            if (!active.length) {
+                button(panel, label, () => chooseVisualizationPattern(
+                    relationship, () => listVisualizations(action), { editing: true, choice: null }));
+            }
+            active.forEach(choice => button(panel, `${label} - ${choice.name}`, () => {
+                const back = () => listVisualizations(action);
+                const flow = { editing: true, choice };
+                chooseVisualization(relationship, choice.pattern, back, flow);
+            }));
         });
     }
 
@@ -328,10 +381,56 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         view(`Relationships with ${actorName(other)}`, back);
         if (!types.size) panel.appendChild(createLabel('No relationship types available.'));
         types.forEach(relationship => {
-            button(panel, relationship.name, () => {
+            button(panel, relationship.name, () =>
+                chooseVisualizationPattern(relationship, () => showRelationships(actor, other, types)));
+        });
+    }
+
+    function chooseVisualizationPattern(relationship, back, flow = { editing: false, choice: null }) {
+        view(`Choose a pattern: ${relationship.name}`, back);
+        const choices = visualizationChoices.get(relationship.type);
+        if (!choices) {
+            panel.appendChild(createLabel('No visualization patterns are defined for this relationship.'));
+            button(panel, 'Configure relationship parameters', () => {
                 sport.visualizations.add(relationship);
-                editParameters(relationship, () => showRelationships(actor, other, types));
+                editParameters(relationship, () => chooseVisualizationPattern(relationship, back, flow));
             });
+            return;
+        }
+        visualizationPatterns.forEach(pattern => button(panel, pattern, () =>
+            chooseVisualization(relationship, pattern, back, flow)));
+    }
+
+    function chooseVisualization(relationship, pattern, back, flow) {
+        view(`Choose a ${pattern} visualization`, () => chooseVisualizationPattern(relationship, back, flow));
+        const choices = visualizationChoices.get(relationship.type).filter(choice => choice.pattern === pattern);
+        const registered = sport.visualizations.list().includes(relationship);
+        if (!choices.length) panel.appendChild(createLabel('No visualizations available for this pattern.'));
+        choices.forEach(choice => {
+            const selected = flow.editing ? flow.choice === choice :
+                registered && relationship.params[choice.parameter].value === choice.value;
+            const control = button(panel, choice.name, () => {
+                if (flow.editing && flow.choice && flow.choice.parameter !== choice.parameter) {
+                    const previous = relationship.params[flow.choice.parameter];
+                    if (previous.value === flow.choice.value) previous.value = previous.default;
+                }
+                relationship.params[choice.parameter].value = choice.value;
+                flow.choice = choice;
+                if (relationship.type === SportActorInterationTypes.METADATA && choice.value === GlyphModes.ARROW &&
+                    !arrowMetadataModes.includes(relationship.params.metaData.value)) {
+                    relationship.params.metaData.value = MetaDataModes.NONE;
+                }
+                sport.visualizations.add(relationship);
+                const hiddenParameters = new Set(visualizationChoices.get(relationship.type)
+                    .map(visualization => visualization.parameter));
+                if (Object.keys(relationship.params).some(name => !hiddenParameters.has(name))) {
+                    editParameters(relationship, () => chooseVisualization(relationship, pattern, back, flow),
+                        undefined, null, { title: `${relationship.name}: ${choice.name}`, hiddenParameters });
+                } else {
+                    chooseVisualization(relationship, pattern, back, flow);
+                }
+            }, selected);
+            control.setAttribute('aria-pressed', String(selected));
         });
     }
 

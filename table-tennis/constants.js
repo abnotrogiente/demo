@@ -1,6 +1,6 @@
 import { BackSide, DoubleSide, FrontSide, Mesh, PlaneGeometry, Quaternion, RED_GREEN_RGTC2_Format, Vector3 } from "three";
 import { depth } from "three/tsl";
-import { WebSocketClient } from "./webSocketClient";
+import { WebSocketClient } from "./webSocketClient.js";
 
 export function dispose3(obj) {
     /**
