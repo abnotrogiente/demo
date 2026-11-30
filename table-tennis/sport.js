@@ -1,4 +1,4 @@
-import { BackSide, BoxGeometry, DoubleSide, FrontSide, Matrix4, Mesh, MeshBasicMaterial, MeshPhongMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Scene, SkinnedMesh, SphereGeometry, Vector3 } from "three";
+import { BackSide, Box3, BoxGeometry, DoubleSide, FrontSide, Matrix4, Mesh, MeshBasicMaterial, MeshPhongMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Scene, SkinnedMesh, SphereGeometry, Vector3 } from "three";
 import { TableEffects } from "./tableEffects";
 import { parseCsv } from "./utils";
 import { Video } from "./video";
@@ -7,7 +7,7 @@ import { Physics } from "./physics";
 import { config, configureSelector } from "./config";
 import { SurfaceEffects } from "./surfaceEffects";
 import { ObjectSelector } from "./editor";
-import { createEnglobingShape, createExtendedReferents } from "./extendedReferents";
+import { createEnglobingShape, createExtendedReferent, planePosePresets, scoringExtensionVariants } from "./extendedReferents";
 import { loadAsset } from "./asset-loader";
 import { VolumeEffects } from "./volumeEffects";
 import { VisualizationRegistry } from "./visualizationRegistry";
@@ -179,6 +179,8 @@ class Sport {
 
     constructor() {
         this.directReferentSelection = true;
+        this.scoringExtensionsEnabled = false;
+        this.extensionPreviews = new Map();
     }
 
     /**
@@ -227,6 +229,8 @@ class Sport {
 
         /**@type {Map<Mesh, Mesh[]>} */
         this.extensionsFromActor = new Map();
+        this.extensionCounters = new Map();
+        this.scoringExtensions = new Set();
 
         /**@type {Map<Mesh, Map<Mesh, Map<int,SportActorRelationship>>>} */
         this.relationshipsFromActor = new Map();
@@ -269,22 +273,7 @@ class Sport {
             const actor1 = this.actorByName.get(actor1Name);
             const actor2 = this.actorByName.get(actor2Name);
 
-            if (relationship.extensions) {
-                // const actorName = relationship.actor;
-                // const actor = this.actorByName.get(actorName);
-                const extensions = this.extensionsFromActor.get(actor1);
-                if (extensions) extensions.forEach(extension => {
-                    if (this.isProxyExtension(extension)) relationship.params.contactCondition = this.surfaceEffectsFromActor.get(this.getActorFromProxyExtension(extension)).contactCondition;
-                    this.#addRelationship(relationship.types, relationship.params, extension, extension.name, actor2, actor2Name);
-                });
-
-                // this.visPannels.forEach(visPannel => {
-                //     this.#addRelationship(relationship.types, visPannel, visPannel.name, actor, actorName);
-                // });
-            }
-
-            else {
-
+            if (!relationship.extensions) {
                 this.#addRelationship(relationship.types, relationship.params, actor1, actor1Name, actor2, actor2Name);
             }
 
@@ -294,6 +283,7 @@ class Sport {
         this.selector?.dispose();
         this.selector = new ObjectSelector();
         this.selector.updateObjectShaders();
+        if (this.scoringExtensionsEnabled) this.#createScoringExtensions();
 
     }
 
@@ -357,6 +347,14 @@ class Sport {
 
 
     cleanMess() {
+        this.selector?.dispose();
+        this.selector = null;
+        for (const preview of [...this.extensionPreviews.keys()]) this.removeExtensionPreview(preview);
+        if (this.extensionsFromActor) {
+            for (const extensions of [...this.extensionsFromActor.values()]) {
+                for (const extension of [...extensions]) this.removeExtension(extension);
+            }
+        }
         if (this.actors) for (let actor of this.actors) actor.userData = {};
         sportSpecificAssets.nonPhysics.forEach(asset => {
             if (this.hasCharacteristic(asset, ReferentsCharacteristics.SCREEN_SPACE)) {
@@ -472,7 +470,6 @@ class Sport {
         actor.userData.tracked = params?.tracked;
         this.#initCharacteristics(actor);
         actor.userData.label = params?.label;
-        const dimensionsForExtensions = params?.dimensionsForExtensions ?? params?.dimensions;
         const dimensions = params?.dimensions;
         this.actorByName.set(name, actor);
         if (dimensions) actor.userData.dimensions = dimensions;
@@ -487,52 +484,299 @@ class Sport {
             this.visPreferences.set(actor, new Map());
 
         }
-        // return;
-        if (dimensions && !this.isExtension(actor)) {
+        if (dimensions && surfaceForEffects && !this.isExtension(actor)) this.#addSurfaceForEffects(actor, dimensions);
 
+    }
 
-            if (surfaceForEffects) this.#addSurfaceForEffects(actor, dimensions);
-
-
-            const extensions = createExtendedReferents(actor, dimensionsForExtensions, dimensions);
-            this.extensionsFromActor.set(actor, extensions);
-            extensions.forEach(extension => {
-                extension.userData.isExtension = true;
-
-                const p = new Vector3();
-                actor.getWorldPosition(p);
-                extension.position.add(p);
-                this.#addActor(extension, extension.name, extension.userData.params);
-                if (extension.name.startsWith("Half X") || extension.name.startsWith("Half Z")) {
-                    // this.cameraFacingExtendedReferents.push(extension);
-                    // this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, true);
-
-                    this.#addRelationship([SportActorInterationTypes.METADATA], null, extension, extension.name, actor, actor.name);
-                }
-                if (extension.name.startsWith("Proxy")) {
-                    if (dimensionsForExtensions.lookDirection) {
-                        extension.userData.lookDirection = dimensionsForExtensions.lookDirection;
-                    }
-                    extension.userData.actorFromProxyExtension = actor;
-                    if (surfaceForEffects) this.#addSurfaceForEffects(extension, dimensions);
-                    actor.userData.proxy = extension;
-                    // this.setCharacteristic(extension, ReferentsCharacteristics.SCREEN_SPACE, true);
-                    // this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, true);
-
-                    // this.setCharacteristic(extension, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
-                    config.scene.attach(extension);
-                }
-                else {
-
-                    actor.attach(extension);
-
-                }
-                this.display(extension, false);
-                sportSpecificAssets.nonPhysics.push(extension);
-            });
-
+    #extensionDimensions(actor) {
+        if (!this.actors.includes(actor) || this.isExtension(actor)) throw new Error("An extension must be based on a non-extension actor.");
+        let dimensions = actor.userData.extensionDimensions || actor.userData.params?.dimensions;
+        if (!dimensions) {
+            const bounds = new Box3().setFromObject(actor);
+            if (bounds.isEmpty()) throw new Error(`Cannot determine extension dimensions for ${actor.name}.`);
+            const size = bounds.getSize(new Vector3());
+            dimensions = { width: Math.max(size.x, 0.01), height: Math.max(size.y, 0.01), depth: Math.max(size.z, 0.01) };
+            actor.userData.extensionDimensions = dimensions;
         }
+        const dimensionsForExtensions = actor.userData.params?.dimensionsForExtensions ?? dimensions;
+        return { dimensions, dimensionsForExtensions };
+    }
 
+    createExtensionPreview(actor, shape) {
+        const { dimensions, dimensionsForExtensions } = this.#extensionDimensions(actor);
+        const preview = createExtendedReferent(actor, shape, dimensionsForExtensions, dimensions);
+        const sides = new Map();
+        preview.traverse(child => {
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            for (const material of materials.filter(Boolean)) {
+                if (sides.has(material)) continue;
+                sides.set(material, material.side);
+                material.side = DoubleSide;
+                material.needsUpdate = true;
+            }
+        });
+        preview.position.add(actor.getWorldPosition(new Vector3()));
+        if (shape === "Proxy") config.scene.attach(preview);
+        else actor.attach(preview);
+        this.display(preview, true);
+        this.extensionPreviews.set(preview, { actor, shape, sides });
+        return preview;
+    }
+
+    removeExtensionPreview(preview) {
+        if (!this.extensionPreviews.has(preview)) throw new Error("Cannot remove an unknown extension preview.");
+        this.extensionPreviews.delete(preview);
+        preview.removeFromParent();
+        preview.traverse(child => { if (child.isSkinnedMesh) child.skeleton.dispose(); });
+        dispose3(preview);
+    }
+
+    createExtension(actor, shape, options = {}) {
+        const { dimensions, dimensionsForExtensions } = this.#extensionDimensions(actor);
+        const preview = options.preview;
+        if (preview) {
+            const info = this.extensionPreviews.get(preview);
+            if (!info || info.actor !== actor || info.shape !== shape) throw new Error("The preview does not match the requested extension.");
+            info.sides.forEach((side, material) => {
+                material.side = side;
+                material.needsUpdate = true;
+            });
+            this.extensionPreviews.delete(preview);
+        }
+        const extension = preview || createExtendedReferent(actor, shape, dimensionsForExtensions, dimensions, options);
+        const counts = this.extensionCounters.get(actor) || new Map();
+        const number = (counts.get(shape) || 0) + 1;
+        counts.set(shape, number);
+        this.extensionCounters.set(actor, counts);
+        extension.name = `${shape} - ${actor.name} - ${number}`;
+        extension.userData.isExtension = true;
+        extension.userData.extensionOwner = actor;
+        extension.userData.extensionShape = shape;
+        if (shape === "Plane Extrusion") extension.userData.planePreset = options.plane ?? 4;
+        extension.userData.dimensions = dimensionsForExtensions;
+        if (!preview) extension.position.add(actor.getWorldPosition(new Vector3()));
+        this.#addActor(extension, extension.name, preview ? { keepMaterial: true } : undefined);
+        const extensions = this.extensionsFromActor.get(actor) || [];
+        extensions.push(extension);
+        this.extensionsFromActor.set(actor, extensions);
+        sportSpecificAssets.nonPhysics.push(extension);
+        if (options.scoring) this.scoringExtensions.add(extension);
+
+        try {
+            if (shape === "Proxy") {
+                extension.userData.actorFromProxyExtension = actor;
+                if (dimensionsForExtensions.lookDirection) extension.userData.lookDirection = dimensionsForExtensions.lookDirection;
+                if (actor.userData.params?.surfaceForEffects) this.#addSurfaceForEffects(extension, dimensions);
+                actor.userData.proxy = extension;
+                if (!preview) config.scene.attach(extension);
+            } else if (!preview) {
+                actor.attach(extension);
+            }
+            this.display(extension, !options.scoring);
+            if (shape === "Plane Extrusion" && (options.plane ?? 4) >= 4) {
+                this.#addRelationship([SportActorInterationTypes.METADATA], null, extension, extension.name, actor, actor.name);
+            }
+            for (const relationship of this.sportDescription.relationships) {
+                if (!relationship.extensions || this.actorByName.get(relationship.actors[0]) !== actor) continue;
+                const other = this.actorByName.get(relationship.actors[1]);
+                let params = relationship.params;
+                if (shape === "Proxy" && this.surfaceEffectsFromActor.has(actor)) {
+                    params = { ...params, contactCondition: this.surfaceEffectsFromActor.get(actor).contactCondition };
+                }
+                this.#addRelationship(relationship.types, params, extension, extension.name, other, relationship.actors[1]);
+            }
+            this.selector?.updateObjectShaders([extension], false);
+        } catch (error) {
+            this.removeExtension(extension);
+            throw error;
+        }
+        return extension;
+    }
+
+    getExtensionPosePresets(extension) {
+        if (!this.isExtension(extension)) throw new Error("Pose presets require an extension.");
+        if (extension.userData.extensionShape === "Plane Extrusion") return planePosePresets.map(preset => preset.name);
+        return ["Center on actor"];
+    }
+
+    #replaceExtensionGeometry(extension, geometry) {
+        const effects = this.surfaceEffectsFromActor.get(extension);
+        if (effects?.surface === extension) {
+            effects.texturePassQuad.geometry.dispose();
+            effects.texturePassQuad.geometry = geometry.clone();
+        }
+        extension.geometry.dispose();
+        extension.geometry = geometry;
+    }
+
+    applyExtensionPosePreset(extension, name) {
+        if (!this.actors.includes(extension) || !this.isExtension(extension)) throw new Error("Pose presets require a registered extension.");
+        const owner = extension.userData.extensionOwner;
+        if (name === "Center on actor" && extension.userData.extensionShape !== "Plane Extrusion") {
+            const position = owner.getWorldPosition(new Vector3());
+            if (extension.parent) extension.parent.worldToLocal(position);
+            extension.position.copy(position);
+            extension.updateMatrix();
+            return;
+        }
+        const preset = planePosePresets.find(item => item.name === name);
+        if (!preset || extension.userData.extensionShape !== "Plane Extrusion") throw new Error(`Unknown pose preset: ${name}`);
+        const { dimensions, dimensionsForExtensions } = this.#extensionDimensions(owner);
+        const pose = createExtendedReferent(owner, "Plane Extrusion", dimensionsForExtensions, dimensions, preset);
+        pose.position.add(owner.getWorldPosition(new Vector3()));
+        pose.updateMatrix();
+        const local = pose.matrix.clone();
+        if (extension.parent) {
+            extension.parent.updateWorldMatrix(true, false);
+            local.premultiply(new Matrix4().copy(extension.parent.matrixWorld).invert());
+        }
+        local.decompose(extension.position, extension.quaternion, extension.scale);
+        extension.matrixAutoUpdate = true;
+        extension.updateMatrix();
+        this.#replaceExtensionGeometry(extension, pose.geometry);
+        this.setCharacteristic(extension, ReferentsCharacteristics.FACE_CULLING, pose.material.side);
+        pose.material.dispose();
+        extension.userData.planePreset = preset.plane;
+    }
+
+    captureExtensionState(extension) {
+        const characteristics = [];
+        for (const [type, characteristic] of this.characteristicsFromActor.get(extension)) {
+            for (const [name, param] of Object.entries(characteristic.params)) {
+                characteristics.push({ type, name, value: param.value });
+            }
+        }
+        const objects = [];
+        extension.traverse(child => {
+            const materials = (Array.isArray(child.material) ? child.material : [child.material]).filter(Boolean);
+            const properties = new Map();
+            for (const key of ["originalRenderOrder", "originalTransparence", "positionBeforeScreenSpace", "rotationBeforeScreenSpace", "parentBeforeScreenSpace", "display", "planePreset"]) {
+                let value = child.userData[key];
+                if ((key === "positionBeforeScreenSpace" || key === "rotationBeforeScreenSpace") && value) value = value.clone();
+                properties.set(key, { present: Object.hasOwn(child.userData, key), value });
+            }
+            objects.push({
+                child, properties, layerMask: child.layers.mask, renderOrder: child.renderOrder,
+                materials: materials.map(material => ({
+                    material, side: material.side, depthTest: material.depthTest, transparent: material.transparent,
+                })),
+            });
+        });
+        return {
+            characteristics, objects, parent: extension.parent,
+            position: extension.position.clone(), quaternion: extension.quaternion.clone(),
+            scale: extension.scale.clone(), matrix: extension.matrix.clone(), matrixAutoUpdate: extension.matrixAutoUpdate,
+            geometry: extension.userData.extensionShape === "Plane Extrusion" ? extension.geometry.clone() : null,
+        };
+    }
+
+    restoreExtensionState(extension, state) {
+        for (const { type, name, value } of state.characteristics) {
+            if (this.characteristicsFromActor.get(extension).get(type).params[name].value !== value) {
+                this.setCharacteristic(extension, type, value, name);
+            }
+        }
+        if (state.parent && extension.parent !== state.parent) state.parent.add(extension);
+        extension.position.copy(state.position);
+        extension.quaternion.copy(state.quaternion);
+        extension.scale.copy(state.scale);
+        extension.matrix.copy(state.matrix);
+        extension.matrixAutoUpdate = state.matrixAutoUpdate;
+        extension.matrixWorldNeedsUpdate = true;
+        if (state.geometry) {
+            this.#replaceExtensionGeometry(extension, state.geometry);
+            state.geometry = null;
+        }
+        for (const { child, properties, layerMask, renderOrder, materials } of state.objects) {
+            child.layers.mask = layerMask;
+            child.renderOrder = renderOrder;
+            for (const [key, entry] of properties) {
+                if (entry.present) child.userData[key] = entry.value;
+                else delete child.userData[key];
+            }
+            for (const item of materials) {
+                item.material.side = item.side;
+                item.material.depthTest = item.depthTest;
+                item.material.transparent = item.transparent;
+                item.material.needsUpdate = true;
+            }
+        }
+    }
+
+    discardExtensionState(state) {
+        state?.geometry?.dispose();
+        if (state) state.geometry = null;
+    }
+
+    removeExtension(extension) {
+        if (!this.isExtension(extension) || !this.actors.includes(extension)) throw new Error("Cannot remove an unregistered extension.");
+        this.selector?.forgetActor(extension);
+        if (this.hasCharacteristic(extension, ReferentsCharacteristics.SCREEN_SPACE)) {
+            this.setCharacteristic(extension, ReferentsCharacteristics.SCREEN_SPACE, false);
+        }
+        const owner = extension.userData.extensionOwner;
+        const extensions = this.extensionsFromActor.get(owner);
+        extensions.splice(extensions.indexOf(extension), 1);
+        if (!extensions.length) this.extensionsFromActor.delete(owner);
+        if (owner.userData.proxy === extension) {
+            owner.userData.proxy = [...extensions].reverse().find(item => this.isProxyExtension(item));
+        }
+        for (const [other, types] of this.relationshipsFromActor.get(extension)) {
+            for (const relationship of types.values()) this.visualizations?.forget(relationship);
+            this.relationshipsFromActor.get(other)?.delete(extension);
+        }
+        this.relationshipsFromActor.delete(extension);
+        const surfaceEffects = this.surfaceEffectsFromActor.get(extension);
+        if (surfaceEffects) {
+            surfaceEffects.currentRenderingTarget.dispose();
+            surfaceEffects.previousRenderingTarget.dispose();
+            surfaceEffects.texturePassQuad.geometry.dispose();
+            surfaceEffects.texturePassMaterial.dispose();
+            surfaceEffects.canvasTextTexture.texture.dispose();
+            this.surfaceEffectsFromActor.delete(extension);
+        }
+        const volumeEffects = this.volumeEffectsFromActor.get(extension);
+        if (volumeEffects) {
+            volumeEffects.line.removeFromParent();
+            dispose3(volumeEffects.line);
+            this.volumeEffectsFromActor.delete(extension);
+        }
+        const owned = [];
+        extension.traverse(child => owned.push(child));
+        for (const child of owned) {
+            this.characteristicsFromActor.delete(child);
+            if (child.isSkinnedMesh) child.skeleton.dispose();
+            let index;
+            while ((index = sportSpecificAssets.nonPhysics.indexOf(child)) !== -1) sportSpecificAssets.nonPhysics.splice(index, 1);
+        }
+        this.actorByName.delete(extension.name);
+        this.actors.splice(this.actors.indexOf(extension), 1);
+        const index = this.actorsNoBoundingBox.indexOf(extension);
+        if (index !== -1) this.actorsNoBoundingBox.splice(index, 1);
+        this.scoringExtensions.delete(extension);
+        extension.removeFromParent();
+        dispose3(extension);
+    }
+
+    setScoringExtensionsEnabled(enabled) {
+        if (enabled === this.scoringExtensionsEnabled) return;
+        if (enabled && this.actors) {
+            this.#createScoringExtensions();
+        } else if (!enabled && this.scoringExtensions) {
+            for (const extension of [...this.scoringExtensions]) this.removeExtension(extension);
+        }
+        this.scoringExtensionsEnabled = enabled;
+    }
+
+    #createScoringExtensions() {
+        try {
+            for (const actor of [...this.actors].filter(item => !this.isExtension(item))) {
+                for (const variant of scoringExtensionVariants) this.createExtension(actor, variant.shape, { ...variant, scoring: true });
+            }
+        } catch (error) {
+            for (const extension of [...this.scoringExtensions]) this.removeExtension(extension);
+            throw error;
+        }
     }
 
     /**
@@ -663,7 +907,6 @@ class Sport {
         actor.attach(proxyForSurfaceEffects);
         sportSpecificAssets.nonPhysics.push(proxyForSurfaceEffects);
         actor.userData.proxyForSurfaceEffects = proxyForSurfaceEffects;
-        sportSpecificAssets.nonPhysics.push(proxyForSurfaceEffects);
         this.#initCharacteristics(proxyForSurfaceEffects);
         if (this.isProxyExtension(actor)) proxyForSurfaceEffects.userData.actorFromProxyExtension = this.getSurfaceForEffects(this.getActorFromProxyExtension(actor));
     }

@@ -31,6 +31,11 @@ export class VisualizationRegistry {
         this.removed.add(relationship);
     }
 
+    forget(relationship) {
+        this.authored.delete(relationship);
+        this.removed.delete(relationship);
+    }
+
     list() {
         const relationships = new Set();
         for (const actors of this.relationshipsFromActor.values()) {

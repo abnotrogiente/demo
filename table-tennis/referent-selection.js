@@ -174,7 +174,7 @@ export class ReferentScoring {
 
     async evaluate() {
         console.log("EVALUATE");
-        const referents = sport.actors;
+        const referents = sport.actors.filter(actor => actor.isMesh && actor.geometry?.attributes?.position && actor.material);
         this.referents = referents;
         /**@type {Map<Mesh, Material>} */
         this.originalMaterials = new Map();
@@ -272,6 +272,7 @@ export class ReferentScoring {
      */
     #disableReferent(referent) {
         if (referent.userData.formerDisplay !== undefined) referent.userData.display = referent.userData.formerDisplay;
+        referent.layers.set(referent.userData.display ? 0 : 1);
         this.#updateVis(referent);
         if (referent && referent.userData.proxyForSurfaceEffects) this.#disableReferent(referent.userData.proxyForSurfaceEffects);
 
@@ -292,7 +293,7 @@ export class ReferentScoring {
     }
 
     #cleanPrevBestMeshes() {
-        for (let k = 0; k < this.numProposition; k++) {
+        for (let k = 0; k < this.bestMeshes.length; k++) {
             const bestMesh_k = this.bestMeshes[k];
             if (bestMesh_k) this.#disableReferent(bestMesh_k);
             this.bestMeshes[k] = null;
@@ -407,11 +408,13 @@ export class ReferentScoring {
     }
 
     stop() {
-        //TODO adapt to multiple propositions
+        this.#cleanPrevBestMeshes();
+        this.bestMeshes = Array.from({ length: this.numProposition });
         if (this.bestMesh && this.bestMesh.userData.formerDisplay !== undefined) {
             this.bestMesh.userData.display = this.bestMesh.userData.formerDisplay;
             this.bestMesh.layers.set(this.bestMesh.userData.display ? 0 : 1);
         }
+        this.bestMesh = null;
     }
 
     update() {
@@ -434,6 +437,7 @@ configureSelector({
     variableEnum: referentScoring.modes,
     callback: (value) => {
         referentScoring.stop();
+        sport.setScoringExtensionsEnabled(value !== referentScoring.modes.DISABLED);
     }
 });
 

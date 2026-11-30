@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BackSide, DoubleSide, Object3D } from 'three';
+import { BackSide, Object3D } from 'three';
 import { findIntersectedActor } from './actorSelection.js';
 import { createAuthoringToolbar } from './selectionPanelUI.js';
 import { registerParameter } from './parameterControls.js';
@@ -96,6 +96,7 @@ function fixture(duplicateExtensions = false) {
         directReferentSelection: true,
         relationshipsFromActor,
         extensionsFromActor: new Map([[actor, [extension]]]),
+        extensionPreviews: new Map(),
         characteristicsFromActor: new Map([[extension, new Map([[0, characteristic]])]]),
         visualizations: new VisualizationRegistry(relationshipsFromActor),
         isExtension: item => !!item.userData.isExtension,
@@ -103,6 +104,55 @@ function fixture(duplicateExtensions = false) {
         display: (item, value) => {
             item.userData.display = value;
             item.traverse?.(child => { child.layers.mask = value ? 1 : 2; });
+        },
+        createExtensionPreview: (owner, shape) => {
+            const preview = { owner, shape };
+            sport.extensionPreviews.set(preview, { owner, shape });
+            sport.lastPreview = preview;
+            return preview;
+        },
+        removeExtensionPreview: preview => {
+            sport.extensionPreviews.delete(preview);
+            sport.lastRemovedPreview = preview;
+        },
+        createExtension: (owner, shape, options = {}) => {
+            const created = options.preview || {};
+            if (options.preview) sport.extensionPreviews.delete(options.preview);
+            created.name = `${shape} - ${owner.name} - 1`;
+            created.userData = { display: true, isExtension: true };
+            created.material = { uniforms: { isHighLighted: { value: false } } };
+            sport.actors.push(created);
+            sport.extensionsFromActor.get(owner).push(created);
+            sport.characteristicsFromActor.set(created, new Map([[0, {
+                name: 'Camera Facing',
+                params: { facing: { value: false, default: false, enum: { ENABLED: true, DISABLED: false } } },
+            }]]));
+            sport.lastCreated = created;
+            return created;
+        },
+        captureExtensionState: item => ({
+            display: item.userData.display,
+            values: [...sport.characteristicsFromActor.get(item)].map(([type, characteristic]) =>
+                [type, Object.fromEntries(Object.entries(characteristic.params).map(([name, param]) => [name, param.value]))]),
+            pose: item.pose,
+        }),
+        restoreExtensionState: (item, state) => {
+            sport.display(item, state.display);
+            for (const [type, values] of state.values) {
+                for (const [name, value] of Object.entries(values)) {
+                    sport.characteristicsFromActor.get(item).get(type).params[name].value = value;
+                }
+            }
+            item.pose = state.pose;
+        },
+        discardExtensionState() {},
+        getExtensionPosePresets: () => ['Half X', 'Border +X'],
+        applyExtensionPosePreset: (item, pose) => { item.pose = pose; },
+        removeExtension: item => {
+            sport.actors.splice(sport.actors.indexOf(item), 1);
+            sport.extensionsFromActor.get(actor).splice(sport.extensionsFromActor.get(actor).indexOf(item), 1);
+            sport.characteristicsFromActor.delete(item);
+            sport.lastRemoved = item;
         },
         setCharacteristic: (item, type, value, name) => {
             sport.characteristicsFromActor.get(item).get(type).params[name].value = value;
@@ -218,25 +268,78 @@ test('registry deduplicates relationships, tracks external changes and suppresse
     f.toolbar.dispose();
 });
 
-test('toolbar switches selection modes and toggles extensions', () => {
+test('toolbar creates an extension and offers its characteristics', () => {
     const f = fixture();
     click(f.body, 'Extensions');
+    assert.equal(findButton(f.body, 'Manipulation'), undefined);
+    assert.equal(findButton(f.body, 'Characteristics'), undefined);
+    click(f.body, 'Create extension');
     assert.ok(f.selector.request);
+    assert.equal(f.selector.request.eligible(f.actor), true);
+    assert.equal(f.selector.request.eligible(f.extension), false);
     click(f.body, 'Selection: Direct');
     assert.equal(f.selector.request, null);
     click(f.body, 'Table');
-    click(f.body, 'Proxy');
-    assert.equal(f.extension.userData.display, true);
-    click(f.body, 'Proxy');
-    assert.equal(f.extension.userData.display, false);
-    click(f.body, 'Back');
-    click(f.body, 'Selection: List');
-    assert.ok(f.selector.request);
-    f.selector.select(f.actor);
-    assert.ok(findButton(f.body, 'Proxy'));
+    for (const shape of ['Plane Extrusion', 'Volume Extrusion', 'Enclosing', 'Inflated', 'Proxy']) {
+        assert.ok(findButton(f.body, shape));
+    }
+    const shapeButton = findButton(f.body, 'Plane Extrusion');
+    shapeButton.onmouseenter();
+    const discardedPreview = f.sport.lastPreview;
+    shapeButton.onmouseleave();
+    assert.equal(f.sport.lastRemovedPreview, discardedPreview);
+    shapeButton.onmouseenter();
+    const selectedPreview = f.sport.lastPreview;
+    click(f.body, 'Plane Extrusion');
+    assert.equal(f.sport.lastCreated, selectedPreview);
+    assert.equal(f.sport.extensionPreviews.size, 0);
+    assert.equal(f.sport.lastCreated.name, 'Plane Extrusion - Table - 1');
+    assert.ok(findButton(f.body, 'OK'));
+    assert.ok(findButton(f.body, 'Cancel'));
+    const panel = f.body.children[0].children[1];
+    const footer = panel.children[panel.children.length - 1];
+    assert.equal(footer.className, 'authoring-confirm-actions');
+    assert.deepEqual(footer.children.map(control => control.textContent), ['Cancel', 'OK']);
+    assert.equal(footer.children[0].className, 'authoring-confirm authoring-confirm-cancel');
+    assert.equal(footer.children[1].className, 'authoring-confirm authoring-confirm-ok');
+    click(f.body, 'Camera Facing');
+    assert.ok(findButton(f.body, 'OK'));
+    assert.ok(findButton(f.body, 'Cancel'));
+    assert.equal(panel.children[panel.children.length - 1].className, 'authoring-confirm-actions');
+    click(f.body, 'ENABLED');
+    assert.deepEqual(f.sport.lastCharacteristic, [f.sport.lastCreated, 0, true, 'facing']);
+    click(f.body, 'OK');
+    assert.equal(f.body.children[0].children[1].hidden, true);
+    assert.equal(findButton(f.body, 'Extensions').attributes['aria-pressed'], 'false');
+    assert.ok(f.sport.actors.includes(f.sport.lastCreated));
     f.toolbar.dispose();
     assert.equal(f.body.children.length, 0);
     assert.equal(f.selector.request, null);
+});
+
+test('abandoning previews and unconfirmed creations removes them', () => {
+    const f = fixture();
+    click(f.body, 'Extensions');
+    click(f.body, 'Create extension');
+    f.selector.select(f.actor);
+    findButton(f.body, 'Proxy').onmouseenter();
+    const preview = f.sport.lastPreview;
+    click(f.body, 'Back');
+    assert.equal(f.sport.lastRemovedPreview, preview);
+    f.selector.select(f.actor);
+    click(f.body, 'Proxy');
+    const created = f.sport.lastCreated;
+    click(f.body, 'Cancel');
+    assert.equal(f.sport.lastRemoved, created);
+    assert.equal(f.body.children[0].children[1].hidden, true);
+    click(f.body, 'Extensions');
+    click(f.body, 'Create extension');
+    f.selector.select(f.actor);
+    click(f.body, 'Enclosing');
+    const second = f.sport.lastCreated;
+    click(f.body, 'Visualizations');
+    assert.equal(f.sport.lastRemoved, second);
+    f.toolbar.dispose();
 });
 
 test('toolbar adds, edits and removes the same relationship from either actor', () => {
@@ -264,19 +367,71 @@ test('toolbar adds, edits and removes the same relationship from either actor', 
     f.toolbar.dispose();
 });
 
-test('manipulation and characteristics operate on selected actors', () => {
+test('editing an extension supports characteristics, manipulation, visibility and removal', () => {
     const f = fixture();
     f.sport.display(f.extension, true);
-    click(f.body, 'Manipulation');
+    click(f.body, 'Extensions');
+    click(f.body, 'Edit extension');
+    assert.equal(f.selector.request.eligible(f.actor), false);
+    assert.equal(f.selector.request.eligible(f.extension), true);
     f.selector.select(f.extension);
+    click(f.body, 'Manipulate');
     click(f.body, 'translate');
     assert.equal(f.mover.mesh, f.extension);
-    click(f.body, 'Characteristics');
+    click(f.body, 'Border +X');
+    assert.equal(f.extension.pose, 'Border +X');
+    assert.ok(findButton(f.body, 'OK'));
+    assert.ok(findButton(f.body, 'Cancel'));
+    const panel = f.body.children[0].children[1];
+    assert.equal(panel.children[panel.children.length - 1].className, 'authoring-confirm-actions');
+    click(f.body, 'Back');
     assert.equal(f.mover.mesh, undefined);
-    f.selector.select(f.extension);
+    click(f.body, 'Characteristics');
     click(f.body, 'Camera Facing');
     click(f.body, 'ENABLED');
     assert.deepEqual(f.sport.lastCharacteristic, [f.extension, 0, true, 'facing']);
+    click(f.body, 'Back');
+    click(f.body, 'Back');
+    click(f.body, 'Hide extension');
+    assert.equal(f.extension.userData.display, false);
+    click(f.body, 'Show extension');
+    assert.equal(f.extension.userData.display, true);
+    click(f.body, 'Remove extension');
+    assert.equal(f.sport.lastRemoved, undefined);
+    assert.equal(panel.children[panel.children.length - 1].className, 'authoring-confirm-actions');
+    click(f.body, 'Cancel');
+    assert.equal(f.extension.pose, undefined);
+    assert.equal(f.extension.userData.display, true);
+    assert.equal(f.sport.characteristicsFromActor.get(f.extension).get(0).params.facing.value, false);
+    assert.equal(f.body.children[0].children[1].hidden, true);
+    click(f.body, 'Extensions');
+    click(f.body, 'Edit extension');
+    f.selector.select(f.extension);
+    click(f.body, 'Remove extension');
+    click(f.body, 'OK');
+    assert.equal(f.sport.lastRemoved, f.extension);
+    assert.equal(f.body.children[0].children[1].hidden, true);
+    f.toolbar.dispose();
+});
+
+test('confirmed edits persist while closing an edit reverts later changes', () => {
+    const f = fixture();
+    f.sport.display(f.extension, true);
+    click(f.body, 'Extensions');
+    click(f.body, 'Edit extension');
+    f.selector.select(f.extension);
+    click(f.body, 'Manipulate');
+    click(f.body, 'Border +X');
+    click(f.body, 'OK');
+    assert.equal(f.extension.pose, 'Border +X');
+    assert.equal(f.body.children[0].children[1].hidden, true);
+    click(f.body, 'Extensions');
+    click(f.body, 'Edit extension');
+    f.selector.select(f.extension);
+    click(f.body, 'Manipulate');
+    click(f.body, 'Half X');
+    click(f.body, 'Close');
+    assert.equal(f.extension.pose, 'Border +X');
     f.toolbar.dispose();
 });
 
@@ -284,6 +439,7 @@ test('direct selection applies tool eligibility across mode switches', () => {
     const f = fixture();
     f.sport.display(f.extension, true);
     click(f.body, 'Extensions');
+    click(f.body, 'Create extension');
     assert.equal(f.selector.request.eligible(f.actor), true);
     assert.equal(f.selector.request.eligible(f.extension), false);
     click(f.body, 'Selection: Direct');
@@ -292,7 +448,8 @@ test('direct selection applies tool eligibility across mode switches', () => {
     click(f.body, 'Selection: List');
     assert.equal(f.selector.request.eligible(f.extension), false);
 
-    click(f.body, 'Manipulation');
+    click(f.body, 'Back');
+    click(f.body, 'Edit extension');
     assert.equal(f.selector.request.eligible(f.actor), false);
     assert.equal(f.selector.request.eligible(f.extension), true);
     click(f.body, 'Selection: Direct');
@@ -302,15 +459,6 @@ test('direct selection applies tool eligibility across mode switches', () => {
     assert.equal(f.selector.request.eligible(f.actor), false);
     assert.equal(f.selector.request.eligible(f.extension), true);
 
-    click(f.body, 'Characteristics');
-    assert.equal(f.selector.request.eligible(f.actor), false);
-    assert.equal(f.selector.request.eligible(f.extension), true);
-    click(f.body, 'Selection: Direct');
-    assert.equal(findButton(f.body, 'Table'), undefined);
-    assert.ok(findButton(f.body, 'Proxy'));
-    click(f.body, 'Selection: List');
-    assert.equal(f.selector.request.eligible(f.actor), false);
-    assert.equal(f.selector.request.eligible(f.extension), true);
     f.toolbar.dispose();
 });
 
@@ -332,36 +480,10 @@ test('raycast hits belong to the nearest actor, not an eligible ancestor', () =>
 test('actor lists distinguish extensions with identical names', () => {
     const f = fixture(true);
     click(f.body, 'Selection: Direct');
-    click(f.body, 'Characteristics');
+    click(f.body, 'Extensions');
+    click(f.body, 'Edit extension');
     assert.ok(findButton(f.body, 'Proxy (Table)'));
     assert.ok(findButton(f.body, 'Proxy (Ball)'));
-    f.toolbar.dispose();
-});
-
-test('extension preview restores culling and visibility, including after toggling or leaving the view', () => {
-    const f = fixture();
-    const child = { layers: { mask: 8 } };
-    f.extension.traverse = callback => { callback(f.extension); callback(child); };
-    click(f.body, 'Extensions');
-    f.selector.select(f.actor);
-    const toggle = findButton(f.body, 'Proxy');
-    toggle.onmouseenter();
-    assert.equal(f.extension.material.side, DoubleSide);
-    assert.equal(f.extension.userData.display, true);
-    toggle.onmouseleave();
-    assert.equal(child.layers.mask, 8);
-    assert.equal(f.extension.userData.display, false);
-    toggle.onmouseenter();
-    toggle.onclick();
-    toggle.onmouseleave();
-    assert.equal(f.extension.material.side, BackSide);
-    assert.equal(f.extension.userData.display, true);
-    toggle.onmouseenter();
-    toggle.onclick();
-    assert.equal(f.extension.userData.display, true);
-    click(f.body, 'Back');
-    assert.equal(f.extension.material.side, BackSide);
-    assert.equal(f.extension.userData.display, false);
     f.toolbar.dispose();
 });
 
@@ -369,6 +491,7 @@ test('list selection highlights actors and applies the tool-specific filters', (
     const f = fixture();
     click(f.body, 'Selection: Direct');
     click(f.body, 'Extensions');
+    click(f.body, 'Create extension');
     assert.ok(findButton(f.body, 'Table'));
     assert.equal(findButton(f.body, 'Proxy'), undefined);
     const tableButton = findButton(f.body, 'Table');
@@ -381,15 +504,12 @@ test('list selection highlights actors and applies the tool-specific filters', (
     assert.equal(f.actor.material.uniforms.isHighLighted.value, false);
     assert.equal(findButton(f.body, 'Back').className, 'authoring-back');
 
-    click(f.body, 'Manipulation');
+    click(f.body, 'Back');
+    click(f.body, 'Back');
+    click(f.body, 'Edit extension');
     assert.equal(findButton(f.body, 'Table'), undefined);
-    assert.equal(findButton(f.body, 'Proxy'), undefined);
-    click(f.body, 'Characteristics');
-    assert.equal(findButton(f.body, 'Proxy'), undefined);
-    f.sport.display(f.extension, true);
-    click(f.body, 'Manipulation');
     assert.ok(findButton(f.body, 'Proxy'));
-    click(f.body, 'Characteristics');
+    f.sport.display(f.extension, true);
     const proxyButton = findButton(f.body, 'Proxy');
     assert.ok(proxyButton);
     proxyButton.onmouseenter();

@@ -28,13 +28,11 @@ export function dispose3(obj) {
     }
 
     if (material) {
-        var texture = material.map;
-
-        if (texture) {
-            texture.dispose();
-        }
-
-        material.dispose();
+        const materials = Array.isArray(material) ? material : [material];
+        materials.forEach(item => {
+            if (item.map) item.map.dispose();
+            item.dispose();
+        });
     }
 }
 

@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as nodeModule from 'node:module';
+import { BackSide, BoxGeometry, DoubleSide, FrontSide, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
+
+test('extensions are created on demand and scoring cleanup preserves manual extensions', {
+    skip: !nodeModule.registerHooks && 'Node module hooks are unavailable',
+}, async () => {
+    const scene = new Scene();
+    const ball = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    ball.name = 'Ball';
+    const target = new Mesh(new BoxGeometry(2, 1, 3), new MeshBasicMaterial());
+    target.name = 'Target';
+    scene.add(ball, target);
+    const disposable = () => ({ dispose() {} });
+    class SurfaceEffects {
+        constructor(actor) {
+            this.surface = actor.userData.proxyForSurfaceEffects || actor;
+            this.currentRenderingTarget = disposable();
+            this.previousRenderingTarget = disposable();
+            this.texturePassQuad = { geometry: disposable() };
+            this.texturePassMaterial = disposable();
+            this.canvasTextTexture = { texture: disposable() };
+        }
+        addRelationship() {}
+        setOtherActor() {}
+    }
+    class VolumeEffects {
+        constructor() { this.line = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()); scene.add(this.line); }
+        addRelationship() {}
+        setOtherActor() {}
+    }
+    class ObjectSelector {
+        updateObjectShaders() {}
+        forgetActor() {}
+        dispose() {}
+    }
+    const config = {
+        scene,
+        camera: new PerspectiveCamera(),
+        videoObject: { init: async () => {}, webcamVideo: {}, duration: 1 },
+        players: { setVideo() {} },
+        cvHelper: { init: async () => {} },
+        physics: { deleteBody() {} },
+        params: {},
+    };
+    globalThis.__sportLifecycleMocks = { config, SurfaceEffects, VolumeEffects, ObjectSelector };
+    const mocks = {
+        './config': 'export const config = globalThis.__sportLifecycleMocks.config; export function configureSelector() {}',
+        './surfaceEffects': 'export const SurfaceEffects = globalThis.__sportLifecycleMocks.SurfaceEffects;',
+        './volumeEffects': 'export const VolumeEffects = globalThis.__sportLifecycleMocks.VolumeEffects;',
+        './editor': 'export const ObjectSelector = globalThis.__sportLifecycleMocks.ObjectSelector;',
+        './tableEffects': 'export class TableEffects {}',
+        './utils': 'export async function parseCsv() { return []; }',
+        './video': 'export class Video {}',
+        './physics': 'export class Physics {}',
+        './asset-loader': 'export async function loadAsset() {}',
+    };
+    const hooks = nodeModule.registerHooks({
+        resolve(specifier, context, nextResolve) {
+            if (context.parentURL?.endsWith('/table-tennis/sport.js') && mocks[specifier]) {
+                return { url: `data:text/javascript,${encodeURIComponent(mocks[specifier])}`, shortCircuit: true };
+            }
+            if (context.parentURL?.includes('/table-tennis/') && /^\.\/[^.]+$/.test(specifier)) {
+                return nextResolve(`${specifier}.js`, context);
+            }
+            return nextResolve(specifier, context);
+        },
+    });
+    try {
+        const { sport } = await import('./sport.js');
+        const { ReferentsCharacteristics, SportActorInterationTypes, sportSpecificAssets } = await import('./constants.js');
+        const { createExtendedReferent, planePosePresets } = await import('./extendedReferents.js');
+        const description = {
+            children: {
+                Ball: { mesh: 'Ball', dimensions: { radius: 0.5 }, surfaceForEffects: true },
+                Target: { mesh: 'Target' },
+            },
+            relationships: [{
+                extensions: true,
+                actors: ['Ball', 'Target'],
+                types: [SportActorInterationTypes.PROJECTION],
+            }],
+        };
+        await sport.set(description);
+        assert.deepEqual(sport.actors, [ball, target]);
+        assert.equal(sport.extensionsFromActor.size, 0);
+
+        const discarded = sport.createExtensionPreview(ball, 'Plane Extrusion');
+        assert.equal(sport.actors.includes(discarded), false);
+        assert.equal(discarded.material.side, DoubleSide);
+        assert.equal(sport.extensionCounters.has(ball), false);
+        sport.removeExtensionPreview(discarded);
+        assert.equal(discarded.parent, null);
+        const preview = sport.createExtensionPreview(ball, 'Plane Extrusion');
+        const first = sport.createExtension(ball, 'Plane Extrusion', { preview });
+        assert.equal(first, preview);
+        assert.equal(sport.extensionPreviews.size, 0);
+        assert.equal(first.material.side, DoubleSide);
+        const enclosingPreview = sport.createExtensionPreview(ball, 'Enclosing');
+        assert.equal(enclosingPreview.material.side, DoubleSide);
+        const enclosing = sport.createExtension(ball, 'Enclosing', { preview: enclosingPreview });
+        assert.equal(enclosing.material.side, FrontSide);
+        sport.removeExtension(enclosing);
+        const second = sport.createExtension(ball, 'Plane Extrusion');
+        assert.equal(first.name, 'Plane Extrusion - Ball - 1');
+        assert.equal(second.name, 'Plane Extrusion - Ball - 2');
+        assert.equal(sport.isDisplayed(first), true);
+        assert.ok(sport.relationshipsFromActor.get(target).has(first));
+        sport.visualizations.add(sport.relationshipsFromActor.get(first).get(target).get(SportActorInterationTypes.PROJECTION));
+        sport.removeExtension(first);
+        assert.equal(sport.relationshipsFromActor.get(target).has(first), false);
+        assert.equal(sport.visualizations.list().length, 0);
+        assert.equal(sport.actors.includes(first), false);
+        assert.equal(sportSpecificAssets.nonPhysics.includes(first), false);
+
+        const targetPlane = sport.createExtension(target, 'Plane Extrusion');
+        const snapshot = sport.captureExtensionState(targetPlane);
+        const originalGeometry = [...targetPlane.geometry.attributes.position.array];
+        const originalPosition = targetPlane.position.clone();
+        const originalParent = targetPlane.parent;
+        const originalSide = targetPlane.material.side;
+        target.position.set(3, 0, 1);
+        target.rotation.y = Math.PI / 3;
+        const targetPosition = target.getWorldPosition(new Vector3());
+        for (const preset of planePosePresets) {
+            sport.applyExtensionPosePreset(targetPlane, preset.name);
+            const expected = createExtendedReferent(target, 'Plane Extrusion', target.userData.extensionDimensions, target.userData.extensionDimensions, preset);
+            const worldPosition = targetPlane.getWorldPosition(new Vector3());
+            assert.ok(worldPosition.distanceTo(targetPosition.clone().add(expected.position)) < 1e-6, preset.name);
+            assert.deepEqual([...targetPlane.geometry.attributes.position.array], [...expected.geometry.attributes.position.array], preset.name);
+            assert.equal(targetPlane.material.side, expected.material.side, preset.name);
+            assert.deepEqual(
+                [...sport.surfaceEffectsFromActor.get(targetPlane).texturePassQuad.geometry.attributes.position.array],
+                [...expected.geometry.attributes.position.array], preset.name,
+            );
+            expected.geometry.dispose();
+            expected.material.dispose();
+        }
+        sport.setCharacteristic(targetPlane, ReferentsCharacteristics.SCREEN_SPACE, true);
+        sport.setCharacteristic(targetPlane, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        sport.setCharacteristic(targetPlane, ReferentsCharacteristics.FACE_CULLING, BackSide);
+        targetPlane.position.set(8, 9, 10);
+        sport.restoreExtensionState(targetPlane, snapshot);
+        sport.discardExtensionState(snapshot);
+        assert.equal(targetPlane.parent, originalParent);
+        assert.ok(targetPlane.position.equals(originalPosition));
+        assert.equal(targetPlane.material.side, originalSide);
+        assert.equal(targetPlane.material.depthTest, true);
+        assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.SCREEN_SPACE), false);
+        assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.ALWAYS_VISIBLE), false);
+        assert.deepEqual([...targetPlane.geometry.attributes.position.array], originalGeometry);
+        sport.removeExtension(targetPlane);
+
+        sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, true);
+        second.position.set(1, 2, -3);
+        const screenPosition = second.position.clone();
+        const savedParent = second.userData.parentBeforeScreenSpace;
+        const savedPosition = second.userData.positionBeforeScreenSpace.clone();
+        const screenState = sport.captureExtensionState(second);
+        sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, false);
+        second.position.set(4, 5, 6);
+        sport.restoreExtensionState(second, screenState);
+        sport.discardExtensionState(screenState);
+        assert.equal(second.parent, config.camera);
+        assert.ok(second.position.equals(screenPosition));
+        assert.equal(second.userData.parentBeforeScreenSpace, savedParent);
+        assert.ok(second.userData.positionBeforeScreenSpace.equals(savedPosition));
+        sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, false);
+
+        const third = sport.createExtension(ball, 'Plane Extrusion');
+        assert.equal(third.name, 'Plane Extrusion - Ball - 3');
+        sport.setCharacteristic(third, ReferentsCharacteristics.SCREEN_SPACE, true);
+        assert.equal(third.parent, config.camera);
+        sport.removeExtension(third);
+        assert.equal(third.parent, null);
+        assert.equal(config.camera.children.includes(third), false);
+
+        const proxy = sport.createExtension(ball, 'Proxy');
+        const helper = proxy.userData.proxyForSurfaceEffects;
+        assert.ok(helper);
+        sport.removeExtension(proxy);
+        assert.equal(sportSpecificAssets.nonPhysics.includes(helper), false);
+        assert.equal(ball.userData.proxy, undefined);
+
+        sport.setScoringExtensionsEnabled(true);
+        assert.equal(sport.scoringExtensions.size, 22);
+        for (const actor of [ball, target]) {
+            const generated = sport.extensionsFromActor.get(actor).filter(item => sport.scoringExtensions.has(item));
+            assert.equal(generated.length, 11);
+            assert.equal(generated.filter(item => item.name.startsWith('Plane Extrusion')).length, 6);
+            assert.ok(generated.every(item => !sport.isDisplayed(item)));
+        }
+        sport.setScoringExtensionsEnabled(true);
+        assert.equal(sport.scoringExtensions.size, 22);
+        const duringScoring = sport.createExtension(ball, 'Inflated');
+        sport.setScoringExtensionsEnabled(false);
+        assert.equal(sport.scoringExtensions.size, 0);
+        assert.deepEqual(sport.extensionsFromActor.get(ball), [second, duringScoring]);
+        assert.equal(sport.extensionsFromActor.has(target), false);
+        assert.equal(sport.actors.includes(second), true);
+
+        sport.setScoringExtensionsEnabled(true);
+        await sport.set(description);
+        assert.equal(sport.scoringExtensions.size, 22);
+        sport.setScoringExtensionsEnabled(false);
+        assert.equal(sport.scoringExtensions.size, 0);
+
+        const empty = new Group();
+        empty.name = 'Empty';
+        scene.add(empty);
+        await sport.set({ ...description, children: { ...description.children, Empty: { mesh: 'Empty' } } });
+        const retained = sport.createExtension(ball, 'Inflated');
+        assert.throws(() => sport.setScoringExtensionsEnabled(true), /Cannot determine extension dimensions/);
+        assert.equal(sport.scoringExtensions.size, 0);
+        assert.equal(sport.scoringExtensionsEnabled, false);
+        assert.equal(sport.actors.includes(retained), true);
+        sport.cleanMess();
+    } finally {
+        hooks.deregister();
+        delete globalThis.__sportLifecycleMocks;
+    }
+});

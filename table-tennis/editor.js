@@ -25,11 +25,13 @@ export class ObjectSelector {
     }
 
 
-    updateObjectShaders() {
-        this.preSelectedMesh = null;
-        this.selectedMesh = null;
-        sport.actors.forEach(mesh => {
-            if (!mesh.isMesh) return;
+    updateObjectShaders(actors = sport.actors, initialize = true) {
+        if (initialize) {
+            this.preSelectedMesh = null;
+            this.selectedMesh = null;
+        }
+        actors.forEach(mesh => {
+            if (!mesh.isMesh || !mesh.material) return;
             // Create a uniforms object on the material to store custom uniforms
             if (!mesh.material.uniforms) {
                 mesh.material.uniforms = {};
@@ -98,6 +100,7 @@ export class ObjectSelector {
             mesh.material.needsUpdate = true;
         });
 
+        if (!initialize) return;
         config.renderer.compile(config.scene, config.camera)
 
         const onMouseMove = (event) => {
@@ -183,6 +186,12 @@ export class ObjectSelector {
         this.setHighlight(this.preSelectedMesh, 'isPreSelected', false);
         this.preSelectedMesh = null;
         this.selectionRequest = null;
+    }
+
+    forgetActor(actor) {
+        if (this.preSelectedMesh === actor) this.cancelSelection();
+        if (referentMover.mesh === actor) referentMover.end();
+        this.toolbar?.forgetActor(actor);
     }
 
     dispose() {

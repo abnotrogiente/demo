@@ -1,21 +1,15 @@
-import { DoubleSide } from "three";
 import { createActionButton, createLabel, getModeName } from "./selectionPanelDom.js";
 import { renderParameters } from "./parameterControls.js";
+import { extensionShapes } from "./extendedReferents.js";
 
 const activeColor = 'rgba(56, 161, 105, 0.4)';
 const defaultColor = 'rgba(255,255,255,0.06)';
 export function createAuthoringToolbar({ sport, selector, referentMover }) {
     const baseName = actor => actor.userData.label || actor.name || 'Object';
-    const nameCounts = new Map();
-    const extensionOwners = new Map();
-    sport.actors.forEach(actor => nameCounts.set(baseName(actor), (nameCounts.get(baseName(actor)) || 0) + 1));
-    sport.extensionsFromActor.forEach((extensions, owner) => {
-        extensions.forEach(extension => extensionOwners.set(extension, owner));
-    });
     const actorName = actor => {
         const name = baseName(actor);
-        if (nameCounts.get(name) < 2) return name;
-        const owner = extensionOwners.get(actor);
+        if (sport.actors.filter(item => baseName(item) === name).length < 2) return name;
+        const owner = [...sport.extensionsFromActor].find(([, extensions]) => extensions.includes(actor))?.[0];
         const ownerName = owner && baseName(owner);
         const detail = ownerName && ownerName !== name ? ownerName : actor.name;
         return detail && detail !== name ? `${name} (${detail})` : `${name} (${actor.uuid || sport.actors.indexOf(actor) + 1})`;
@@ -35,6 +29,8 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     let pendingSelection = null;
     let relatedActor = null;
     let endHover = null;
+    let editedExtension = null;
+    let editSession = null;
     const toolButtons = new Map();
     const isAvailableVisualizationActor = actor => !sport.isExtension(actor) || sport.isDisplayed(actor);
 
@@ -57,8 +53,10 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     function view(title, back) {
         clearHover();
         selector.cancelSelection();
+        if (referentMover.mesh !== undefined) referentMover.end();
         pendingSelection = null;
         relatedActor = null;
+        editedExtension = null;
         panel.hidden = false;
         panel.replaceChildren();
         const header = document.createElement('div');
@@ -76,16 +74,59 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         return panel;
     }
 
+    function addEditActions() {
+        if (!editSession) return;
+        const footer = document.createElement('div');
+        footer.className = 'authoring-confirm-actions';
+        const cancel = button(footer, 'Cancel', () => finishEdit(false));
+        cancel.className = 'authoring-confirm authoring-confirm-cancel';
+        cancel.style.background = '';
+        const ok = button(footer, 'OK', () => finishEdit(true));
+        ok.className = 'authoring-confirm authoring-confirm-ok';
+        ok.style.background = '';
+        panel.appendChild(footer);
+    }
+
     function closePanel() {
         clearHover();
+        cancelEdit();
         selector.cancelSelection();
         if (referentMover.mesh !== undefined) referentMover.end();
         pendingSelection = null;
         relatedActor = null;
+        editedExtension = null;
         panel.hidden = true;
         panel.replaceChildren();
         activeTool = null;
         toolButtons.forEach(element => element.setAttribute('aria-pressed', 'false'));
+    }
+
+    function cancelEdit() {
+        if (!editSession) return;
+        const session = editSession;
+        editSession = null;
+        editedExtension = null;
+        if (referentMover.mesh !== undefined) referentMover.end();
+        if (session.created) sport.removeExtension(session.actor);
+        else sport.restoreExtensionState(session.actor, session.state);
+        sport.discardExtensionState(session.state);
+    }
+
+    function finishEdit(accept) {
+        if (!accept) cancelEdit();
+        else {
+            const session = editSession;
+            editSession = null;
+            editedExtension = null;
+            if (referentMover.mesh !== undefined) referentMover.end();
+            if (session.pendingRemoval) sport.removeExtension(session.actor);
+            sport.discardExtensionState(session.state);
+        }
+        closePanel();
+    }
+
+    function beginEdit(actor, created = false) {
+        editSession = { actor, created, state: created ? null : sport.captureExtensionState(actor), pendingRemoval: false };
     }
 
     function actorButton(container, actor, onSelect) {
@@ -120,64 +161,97 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         }
     }
 
-    function showExtensions(actor) {
-        view(`Extensions: ${actorName(actor)}`, extensions);
-        const extensionsForActor = sport.extensionsFromActor.get(actor) || [];
-        if (!extensionsForActor.length) panel.appendChild(createLabel('No extensions available.'));
-        extensionsForActor.forEach(extension => {
+    function extensions() {
+        view('Extensions');
+        button(panel, 'Create extension', createExtension);
+        button(panel, 'Edit extension', editExtension);
+    }
+
+    function createExtension() {
+        selectActor('Select an actor to extend', actor => !sport.isExtension(actor), chooseExtensionShape, extensions);
+    }
+
+    function chooseExtensionShape(actor) {
+        view(`Choose a shape for ${actorName(actor)}`, createExtension);
+        const error = createLabel('');
+        error.setAttribute('role', 'alert');
+        error.hidden = true;
+        panel.appendChild(error);
+        extensionShapes.forEach(shape => {
             let preview = null;
-            const toggle = button(panel, extension.name, () => {
-                const displayed = !(preview ? preview.displayed : sport.isDisplayed(extension));
-                if (preview) preview.displayed = displayed;
-                else sport.display(extension, displayed);
-                toggle.style.background = displayed ? activeColor : defaultColor;
-                toggle.setAttribute('aria-pressed', String(displayed));
-            }, sport.isDisplayed(extension));
-            toggle.setAttribute('aria-pressed', String(sport.isDisplayed(extension)));
-            toggle.onmouseenter = () => {
-                clearHover();
-                const materials = new Map();
-                const layers = new Map();
-                extension.traverse(child => {
-                    layers.set(child, child.layers.mask);
-                    const childMaterials = Array.isArray(child.material) ? child.material : [child.material];
-                    childMaterials.filter(Boolean).forEach(material => {
-                        if (materials.has(material)) return;
-                        materials.set(material, material.side);
-                        material.side = DoubleSide;
-                        material.needsUpdate = true;
-                    });
-                });
-                const proxyDisplays = new Map();
-                for (let proxy = extension.userData.proxyForSurfaceEffects; proxy; proxy = proxy.userData.proxyForSurfaceEffects) {
-                    proxyDisplays.set(proxy, proxy.userData.display);
+            const shapeButton = button(panel, shape, () => {
+                const selected = preview;
+                preview = null;
+                if (selected) endHover = null;
+                try {
+                    const extension = sport.createExtension(actor, shape, selected ? { preview: selected } : {});
+                    beginEdit(extension, true);
+                    showCharacteristics(extension, () => showExtensionEditor(extension));
+                } catch (cause) {
+                    if (selected && sport.extensionPreviews.has(selected)) sport.removeExtensionPreview(selected);
+                    console.error('Unable to create extension:', cause);
+                    error.textContent = `Unable to create extension: ${cause.message}`;
+                    error.hidden = false;
                 }
-                const originalDisplay = sport.isDisplayed(extension);
-                preview = { displayed: originalDisplay };
-                sport.display(extension, true);
-                endHover = () => {
-                    materials.forEach((side, material) => {
-                        material.side = side;
-                        material.needsUpdate = true;
-                    });
-                    sport.display(extension, preview.displayed);
-                    if (preview.displayed === originalDisplay) {
-                        layers.forEach((mask, child) => { child.layers.mask = mask; });
-                        proxyDisplays.forEach((displayed, proxy) => { proxy.userData.display = displayed; });
-                    }
-                    preview = null;
-                };
+            });
+            shapeButton.onmouseenter = () => {
+                clearHover();
+                try {
+                    preview = sport.createExtensionPreview(actor, shape);
+                    const current = preview;
+                    endHover = () => {
+                        preview = null;
+                        sport.removeExtensionPreview(current);
+                    };
+                    error.hidden = true;
+                } catch (cause) {
+                    console.error('Unable to preview extension:', cause);
+                    error.textContent = `Unable to preview extension: ${cause.message}`;
+                    error.hidden = false;
+                }
             };
-            toggle.onmouseleave = clearHover;
+            shapeButton.onmouseleave = clearHover;
         });
     }
 
-    function extensions() {
-        selectActor('Select an actor to extend', actor => !sport.isExtension(actor), showExtensions);
+    function editExtension() {
+        selectActor('Select an extension to edit', actor => sport.isExtension(actor), actor => {
+            beginEdit(actor);
+            showExtensionEditor(actor);
+        }, extensions);
     }
 
-    function editParameters(item, back, onChange = () => {}) {
+    function showExtensionEditor(actor) {
+        view(`Edit: ${actorName(actor)}`, () => { cancelEdit(); editExtension(); });
+        editedExtension = actor;
+        if (editSession.pendingRemoval) {
+            panel.appendChild(createLabel('This extension will be removed when confirmed.'));
+            button(panel, 'Undo removal', () => {
+                sport.display(actor, editSession.displayBeforeRemoval);
+                editSession.pendingRemoval = false;
+                showExtensionEditor(actor);
+            });
+            addEditActions();
+            return;
+        }
+        button(panel, sport.isDisplayed(actor) ? 'Hide extension' : 'Show extension', () => {
+            sport.display(actor, !sport.isDisplayed(actor));
+            showExtensionEditor(actor);
+        });
+        button(panel, 'Characteristics', () => showCharacteristics(actor, () => showExtensionEditor(actor)));
+        button(panel, 'Manipulate', () => manipulateExtension(actor));
+        button(panel, 'Remove extension', () => {
+            editSession.displayBeforeRemoval = sport.isDisplayed(actor);
+            editSession.pendingRemoval = true;
+            sport.display(actor, false);
+            showExtensionEditor(actor);
+        });
+        addEditActions();
+    }
+
+    function editParameters(item, back, onChange = () => {}, actor = null) {
         view(item.name, back);
+        editedExtension = actor;
         const entries = Object.entries(item.params || {});
         if (!entries.length) panel.appendChild(createLabel('No parameters available.'));
         entries.forEach(([name, param]) => {
@@ -204,6 +278,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
             group.appendChild(options);
             panel.appendChild(group);
         });
+        addEditActions();
     }
 
     function visualizations() {
@@ -260,59 +335,60 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         });
     }
 
-    function manipulation() {
-        selectActor('Select an actor to manipulate', actor => sport.isExtension(actor), actor => {
-            view(`Manipulate: ${actorName(actor)}`, manipulation);
-            const buttons = [];
-            referentMover.toolNames.forEach(tool => {
-                const control = button(panel, tool, () => {
-                    if (referentMover.isMeshAndTool(actor, tool)) referentMover.end();
-                    else referentMover.setControl(actor, tool);
-                    buttons.forEach(({ element, name }) => {
-                        const selected = referentMover.isMeshAndTool(actor, name);
-                        element.style.background = selected ? activeColor : defaultColor;
-                        element.setAttribute('aria-pressed', String(selected));
-                    });
-                }, referentMover.isMeshAndTool(actor, tool));
-                control.setAttribute('aria-pressed', String(referentMover.isMeshAndTool(actor, tool)));
-                buttons.push({ element: control, name: tool });
-            });
-        }, undefined, actor => sport.isExtension(actor) && sport.isDisplayed(actor));
+    function manipulateExtension(actor) {
+        view(`Manipulate: ${actorName(actor)}`, () => showExtensionEditor(actor));
+        editedExtension = actor;
+        const buttons = [];
+        referentMover.toolNames.forEach(tool => {
+            const control = button(panel, tool, () => {
+                if (referentMover.isMeshAndTool(actor, tool)) referentMover.end();
+                else referentMover.setControl(actor, tool);
+                buttons.forEach(({ element, name }) => {
+                    const selected = referentMover.isMeshAndTool(actor, name);
+                    element.style.background = selected ? activeColor : defaultColor;
+                    element.setAttribute('aria-pressed', String(selected));
+                });
+            }, referentMover.isMeshAndTool(actor, tool));
+            control.setAttribute('aria-pressed', String(referentMover.isMeshAndTool(actor, tool)));
+            buttons.push({ element: control, name: tool });
+        });
+        const presets = sport.getExtensionPosePresets(actor);
+        if (presets.length) panel.appendChild(createLabel('Pose presets'));
+        presets.forEach(preset => button(panel, preset, () => sport.applyExtensionPosePreset(actor, preset)));
+        addEditActions();
     }
 
-    function characteristics() {
-        selectActor('Select an actor', actor => sport.isExtension(actor), showCharacteristics, undefined,
-            actor => sport.isExtension(actor) && sport.isDisplayed(actor));
-    }
-
-    function showCharacteristics(actor) {
-        view(`Characteristics: ${actorName(actor)}`, characteristics);
+    function showCharacteristics(actor, back) {
+        view(`Characteristics: ${actorName(actor)}`, back);
+        editedExtension = actor;
         const items = sport.characteristicsFromActor.get(actor);
         if (!items || !items.size) {
             panel.appendChild(createLabel('No characteristics available.'));
+            addEditActions();
             return;
         }
         items.forEach((characteristic, type) => {
             button(panel, characteristic.name, () => editParameters(
                 characteristic,
-                () => showCharacteristics(actor),
+                () => showCharacteristics(actor, back),
                 (name, value) => sport.setCharacteristic(actor, type, value, name),
+                actor,
             ));
         });
+        addEditActions();
     }
 
     [
         ['Parameters', () => renderParameters(view('Parameters'))],
         ['Extensions', extensions],
         ['Visualizations', visualizations],
-        ['Manipulation', manipulation],
-        ['Characteristics', characteristics],
     ].forEach(([name, open]) => {
         const element = button(toolbar, name, () => {
             if (activeTool === name && !panel.hidden) {
                 closePanel();
                 return;
             }
+            cancelEdit();
             if (referentMover.mesh !== undefined) referentMover.end();
             activeTool = name;
             toolButtons.forEach((other, key) => other.setAttribute('aria-pressed', String(key === name)));
@@ -339,6 +415,14 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
     updateSelectionMode();
 
     return {
+        forgetActor(actor) {
+            if (editSession?.actor === actor) {
+                sport.discardExtensionState(editSession.state);
+                editSession = null;
+                editedExtension = null;
+                closePanel();
+            } else if (editedExtension === actor) closePanel();
+        },
         dispose() {
             closePanel();
             root.remove();
