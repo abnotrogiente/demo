@@ -123,3 +123,48 @@ test("hiding the video cancels an active move and releases pointer capture", () 
     assert.equal(container.style.top, "70px");
     assert.equal(container.classList.contains("fullscreen"), false);
 });
+
+test("disabling interaction releases captures and preserves the setting through visibility changes", () => {
+    const { canvas, container, handle, videoCanvas } = fixture();
+    canvas.dispatch("pointerdown");
+    canvas.dispatch("pointermove", { clientX: 120, clientY: 70 });
+    videoCanvas.setInteractive(false);
+    assert.equal(canvas.capturedPointer, undefined);
+    assert.equal(container.classList.contains("dragging"), false);
+    assert.equal(container.classList.contains("non-interactive"), true);
+    assert.equal(container.style.pointerEvents, "none");
+    canvas.dispatch("pointermove", { clientX: 160, clientY: 90 });
+    canvas.dispatch("click");
+    handle("se").dispatch("pointerdown");
+    assert.equal(handle("se").capturedPointer, undefined);
+    assert.equal(container.style.left, "120px");
+    assert.equal(container.classList.contains("fullscreen"), false);
+
+    videoCanvas.setVisible(false);
+    videoCanvas.setVisible(true);
+    assert.equal(container.style.pointerEvents, "none");
+    videoCanvas.setInteractive(true);
+    assert.equal(container.style.pointerEvents, "auto");
+    assert.equal(container.classList.contains("non-interactive"), false);
+    handle("se").dispatch("pointerdown");
+    assert.equal(handle("se").capturedPointer, 1);
+    videoCanvas.setInteractive(false);
+    assert.equal(handle("se").capturedPointer, undefined);
+    videoCanvas.setInteractive(true);
+    canvas.dispatch("pointerdown");
+    canvas.dispatch("pointerup");
+    canvas.dispatch("click");
+    assert.equal(container.classList.contains("fullscreen"), true);
+});
+
+test("video opacity accepts coefficients from zero to one", () => {
+    const { container, videoCanvas } = fixture();
+    for (const opacity of [0, 0.35, 1]) {
+        videoCanvas.setOpacity(opacity);
+        assert.equal(container.style.opacity, String(opacity));
+    }
+    for (const opacity of [-0.1, 1.1, NaN, "0.5"]) {
+        assert.throws(() => videoCanvas.setOpacity(opacity), /between 0 and 1/);
+        assert.equal(container.style.opacity, "1");
+    }
+});

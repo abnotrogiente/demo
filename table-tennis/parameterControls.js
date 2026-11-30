@@ -1,5 +1,5 @@
 const parameters = [];
-const categoryOrder = ["Video", "Pose detection", "Tracking", "Calibration", "Sport", "Referent scoring", "Visualizations"];
+const categoryOrder = ["Video", "Camera", "Pose detection", "Tracking", "Calibration", "Sport", "Referent scoring", "Visualizations"];
 
 export function registerParameter(parameter) {
     parameters.push(parameter);
@@ -75,6 +75,7 @@ export function renderParameters(panel) {
                     input.required = true;
                     if (parameter.min !== undefined) input.min = String(parameter.min);
                     if (parameter.max !== undefined) input.max = String(parameter.max);
+                    if (parameter.step !== undefined) input.step = String(parameter.step);
                 }
             }
             label.append(text, input);

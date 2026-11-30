@@ -30,6 +30,45 @@ export function initUI(video, players, cvHelper) {
         }
     });
     registerParameter({
+        category: "Video",
+        label: "Video Interactive",
+        type: "checkbox",
+        getValue: () => config.params.videoInteractive,
+        setValue: interactive => {
+            cvHelper.setVideoInteractive(interactive);
+            config.params.videoInteractive = interactive;
+        }
+    });
+    registerParameter({
+        category: "Video",
+        label: "Video Opacity",
+        type: "number",
+        min: 0,
+        max: 1,
+        step: "any",
+        getValue: () => config.params.videoOpacity,
+        setValue: opacity => {
+            cvHelper.setVideoOpacity(opacity);
+            config.params.videoOpacity = opacity;
+        }
+    });
+    registerParameter({
+        category: "Camera",
+        label: "Camera FOV (degrees)",
+        type: "number",
+        min: 0,
+        max: 180,
+        step: "any",
+        getValue: () => config.camera.fov,
+        setValue: fov => {
+            if (!Number.isFinite(fov) || fov <= 0 || fov >= 180) {
+                throw new Error("Camera FOV must be greater than 0 and less than 180 degrees.");
+            }
+            config.camera.fov = fov;
+            config.camera.updateProjectionMatrix();
+        }
+    });
+    registerParameter({
         category: "Pose detection",
         label: "Pose Detection",
         type: "select",

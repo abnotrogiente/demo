@@ -117,6 +117,8 @@ export class CV_Helper {
             this.videoContainer.style.height = `${this.cvCanvas.height}px`;
         }
         this.setVideoVisible(config.params.showVideo);
+        this.setVideoInteractive(config.params.videoInteractive);
+        this.setVideoOpacity(config.params.videoOpacity);
 
         const videoCanvas = document.createElement("canvas");
         videoCanvas.width = this.cvCanvas.width;
@@ -192,6 +194,14 @@ export class CV_Helper {
 
     setVideoVisible(visible) {
         if (this.videoCanvas) this.videoCanvas.setVisible(visible);
+    }
+
+    setVideoInteractive(interactive) {
+        if (this.videoCanvas) this.videoCanvas.setInteractive(interactive);
+    }
+
+    setVideoOpacity(opacity) {
+        if (this.videoCanvas) this.videoCanvas.setOpacity(opacity);
     }
 
     processFrame() {

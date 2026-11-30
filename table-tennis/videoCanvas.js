@@ -7,6 +7,7 @@ export function createVideoCanvas(canvas) {
     let activeResize = null;
     let activeMove = null;
     let suppressClick = false;
+    let interactive = true;
     canvas.title = "Drag to move video; click to toggle fullscreen";
     for (const direction of ["ne", "nw", "se", "sw"]) {
         const handle = document.createElement("div");
@@ -14,7 +15,7 @@ export function createVideoCanvas(canvas) {
         handle.title = "Drag to resize video";
         container.appendChild(handle);
         handle.addEventListener("pointerdown", (event) => {
-            if (event.button !== 0 || container.hidden || activeResize || activeMove) return;
+            if (event.button !== 0 || container.hidden || !interactive || activeResize || activeMove) return;
             event.preventDefault();
             event.stopPropagation();
             const rect = container.getBoundingClientRect();
@@ -54,7 +55,7 @@ export function createVideoCanvas(canvas) {
     }
 
     canvas.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0 || container.hidden || activeResize || activeMove) return;
+        if (event.button !== 0 || container.hidden || !interactive || activeResize || activeMove) return;
         suppressClick = false;
         activeMove = {
             rect: container.getBoundingClientRect(),
@@ -91,6 +92,7 @@ export function createVideoCanvas(canvas) {
     canvas.addEventListener("pointercancel", endMove);
     canvas.addEventListener("lostpointercapture", endMove);
     canvas.addEventListener("click", () => {
+        if (!interactive) return;
         if (suppressClick) {
             suppressClick = false;
             return;
@@ -98,22 +100,40 @@ export function createVideoCanvas(canvas) {
         if (!container.hidden) container.classList.toggle("fullscreen");
     });
 
+    function cancelInteraction() {
+        if (activeMove) {
+            const { pointerId } = activeMove;
+            activeMove = null;
+            suppressClick = true;
+            container.classList.remove("dragging");
+            if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+        }
+        if (activeResize) {
+            const { handle, pointerId } = activeResize;
+            activeResize = null;
+            if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+        }
+    }
+
     return {
         element: container,
         setVisible(visible) {
-            if (!visible && activeMove) {
-                const { pointerId } = activeMove;
-                activeMove = null;
-                suppressClick = true;
-                container.classList.remove("dragging");
-                if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
-            }
-            if (!visible && activeResize) {
-                const { handle, pointerId } = activeResize;
-                activeResize = null;
-                if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
-            }
+            if (!visible) cancelInteraction();
             container.hidden = !visible;
+        },
+        setInteractive(value) {
+            if (typeof value !== "boolean") throw new Error("Video interactivity must be a boolean.");
+            interactive = value;
+            if (!interactive) cancelInteraction();
+            container.style.pointerEvents = interactive ? "auto" : "none";
+            if (interactive) container.classList.remove("non-interactive");
+            else container.classList.add("non-interactive");
+        },
+        setOpacity(opacity) {
+            if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+                throw new Error("Video opacity must be between 0 and 1.");
+            }
+            container.style.opacity = String(opacity);
         }
     };
 }
