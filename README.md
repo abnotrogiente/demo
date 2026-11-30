@@ -11,6 +11,11 @@ OK or discard with Cancel. Use Edit extension to change its characteristics or
 transform, choose pose presets, show or hide it, or remove it. OK keeps the
 changes; Cancel, closing the panel, or switching tools reverts them. OK and
 Cancel both close the panel.
+Use Hide Supports to hide extension geometry while retaining visualizations;
+Show Supports restores it. Separate effect-support meshes are hidden too,
+including those on actors and Proxy extensions; the actors and Proxy models
+remain visible. This also applies to subsequently created extensions and does
+not change each extension's show/hide setting.
 The Selection
 button switches between clicking a visible actor and choosing from a list; the
 extension list also includes hidden extensions. Referent scoring automatically
