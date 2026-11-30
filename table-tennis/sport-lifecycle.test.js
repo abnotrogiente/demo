@@ -203,7 +203,7 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         target.position.set(3, 0, 1);
         target.rotation.y = Math.PI / 3;
         const targetPosition = target.getWorldPosition(new Vector3());
-        for (const preset of planePosePresets) {
+        for (const preset of planePosePresets.filter(preset => preset.name !== 'Label pose')) {
             sport.applyExtensionPosePreset(targetPlane, preset.name);
             const expected = createExtendedReferent(target, 'Plane Extrusion', target.userData.extensionDimensions, target.userData.extensionDimensions, preset);
             const worldPosition = targetPlane.getWorldPosition(new Vector3());
@@ -217,6 +217,38 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
             expected.geometry.dispose();
             expected.material.dispose();
         }
+        assert.ok(sport.getExtensionPosePresets(targetPlane).includes('Label pose'));
+        const targetVolume = sport.createExtension(target, 'Volume Extrusion');
+        assert.ok(!sport.getExtensionPosePresets(targetVolume).includes('Label pose'));
+        sport.setCharacteristic(targetVolume, ReferentsCharacteristics.CAMERA_FACING, true);
+        sport.applyExtensionPosePreset(targetVolume, 'Center on actor');
+        assert.equal(sport.hasCharacteristic(targetVolume, ReferentsCharacteristics.CAMERA_FACING), false);
+        sport.removeExtension(targetVolume);
+        target.userData.params.dimensionsForExtensions = { width: 4, height: 6, depth: 3 };
+        sport.applyExtensionPosePreset(targetPlane, 'Half X');
+        const halfPosition = targetPlane.getWorldPosition(new Vector3());
+        const halfScale = targetPlane.getWorldScale(new Vector3());
+        const halfGeometry = [...targetPlane.geometry.attributes.position.array];
+        const halfSide = targetPlane.material.side;
+        sport.applyExtensionPosePreset(targetPlane, 'Label pose');
+        assert.ok(targetPlane.getWorldPosition(new Vector3()).distanceTo(halfPosition.clone().add(new Vector3(0, 4.5, 0))) < 1e-6);
+        assert.ok(targetPlane.getWorldScale(new Vector3()).distanceTo(new Vector3(halfScale.x, halfScale.y / 4, halfScale.z)) < 1e-6);
+        assert.deepEqual([...targetPlane.geometry.attributes.position.array], halfGeometry);
+        assert.deepEqual([...sport.surfaceEffectsFromActor.get(targetPlane).texturePassQuad.geometry.attributes.position.array], halfGeometry);
+        assert.equal(targetPlane.material.side, halfSide);
+        assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.CAMERA_FACING), true);
+        sport.applyExtensionPosePreset(targetPlane, 'Label pose');
+        assert.ok(targetPlane.getWorldPosition(new Vector3()).distanceTo(halfPosition.clone().add(new Vector3(0, 4.5, 0))) < 1e-6);
+        assert.ok(targetPlane.getWorldScale(new Vector3()).distanceTo(new Vector3(halfScale.x, halfScale.y / 4, halfScale.z)) < 1e-6);
+        for (const preset of planePosePresets.filter(preset => preset.name !== 'Label pose')) {
+            sport.applyExtensionPosePreset(targetPlane, preset.name);
+            assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.CAMERA_FACING), false, preset.name);
+            sport.applyExtensionPosePreset(targetPlane, 'Label pose');
+        }
+        sport.applyExtensionPosePreset(targetPlane, 'Half X');
+        assert.ok(targetPlane.getWorldScale(new Vector3()).distanceTo(halfScale) < 1e-6);
+        sport.applyExtensionPosePreset(targetPlane, 'Label pose');
+        delete target.userData.params.dimensionsForExtensions;
         sport.setCharacteristic(targetPlane, ReferentsCharacteristics.SCREEN_SPACE, true);
         sport.setCharacteristic(targetPlane, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
         sport.setCharacteristic(targetPlane, ReferentsCharacteristics.FACE_CULLING, BackSide);
@@ -229,6 +261,7 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         assert.equal(targetPlane.material.depthTest, true);
         assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.SCREEN_SPACE), false);
         assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.ALWAYS_VISIBLE), false);
+        assert.equal(sport.hasCharacteristic(targetPlane, ReferentsCharacteristics.CAMERA_FACING), false);
         assert.deepEqual([...targetPlane.geometry.attributes.position.array], originalGeometry);
         sport.removeExtension(targetPlane);
 

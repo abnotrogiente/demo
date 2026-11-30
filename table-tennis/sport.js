@@ -729,12 +729,15 @@ class Sport {
             if (extension.parent) extension.parent.worldToLocal(position);
             extension.position.copy(position);
             extension.updateMatrix();
+            this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, EnableModes.DISABLED);
             return;
         }
         const preset = planePosePresets.find(item => item.name === name);
         if (!preset || extension.userData.extensionShape !== "Plane Extrusion") throw new Error(`Unknown pose preset: ${name}`);
         const { dimensions, dimensionsForExtensions } = this.#extensionDimensions(owner);
         const pose = createExtendedReferent(owner, "Plane Extrusion", dimensionsForExtensions, dimensions, preset);
+        if (preset.heightOffset) pose.position.y += pose.geometry.parameters.height * preset.heightOffset;
+        if (preset.heightScale !== undefined) pose.scale.y = preset.heightScale;
         pose.position.add(owner.getWorldPosition(new Vector3()));
         pose.updateMatrix();
         const local = pose.matrix.clone();
@@ -747,6 +750,7 @@ class Sport {
         extension.updateMatrix();
         this.#replaceExtensionGeometry(extension, pose.geometry);
         this.setCharacteristic(extension, ReferentsCharacteristics.FACE_CULLING, pose.material.side);
+        this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, preset.cameraFacing ?? EnableModes.DISABLED);
         pose.material.dispose();
         extension.userData.planePreset = preset.plane;
     }

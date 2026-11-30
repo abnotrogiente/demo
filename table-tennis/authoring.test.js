@@ -153,7 +153,7 @@ function fixture(duplicateExtensions = false) {
             item.pose = state.pose;
         },
         discardExtensionState() {},
-        getExtensionPosePresets: () => ['Half X', 'Border +X'],
+        getExtensionPosePresets: () => ['Half X', 'Border +X', 'Label pose'],
         applyExtensionPosePreset: (item, pose) => { item.pose = pose; },
         removeExtension: item => {
             sport.actors.splice(sport.actors.indexOf(item), 1);
@@ -654,7 +654,8 @@ test('confirmed edits persist while closing an edit reverts later changes', () =
     click(f.body, 'Edit extension');
     f.selector.select(f.extension);
     click(f.body, 'Manipulate');
-    click(f.body, 'Half X');
+    click(f.body, 'Label pose');
+    assert.equal(f.extension.pose, 'Label pose');
     click(f.body, 'Close');
     assert.equal(f.extension.pose, 'Border +X');
     f.toolbar.dispose();

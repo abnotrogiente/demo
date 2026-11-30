@@ -16,6 +16,7 @@ export const planePosePresets = Object.freeze([
     { name: "Border -Z", plane: 3 },
     { name: "Half X", plane: 4 },
     { name: "Half Z", plane: 5 },
+    { name: "Label pose", plane: 4, heightOffset: 1., heightScale: 0.25, cameraFacing: true },
 ]);
 
 export const scoringExtensionVariants = Object.freeze([
