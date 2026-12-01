@@ -10,7 +10,10 @@ shape (hover to preview), then configure its characteristics and confirm with
 OK or discard with Cancel. Use Edit extension to change its characteristics or
 transform, choose pose presets, show or hide it, or remove it. OK keeps the
 changes; Cancel, closing the panel, or switching tools reverts them. OK and
-Cancel both close the panel.
+Cancel both close the panel. The plane extrusion Label pose uses the Half X
+plane, raised by three quarters of its original height and reduced to a quarter
+of its height, with Camera Facing enabled. Other pose presets disable Camera
+Facing.
 Use Hide Supports to hide extension geometry while retaining visualizations;
 Show Supports restores it. Separate effect-support meshes are hidden too,
 including those on actors and Proxy extensions; the actors and Proxy models
@@ -40,4 +43,7 @@ Use Parameters on the toolbar to access video, pose, tracking, calibration,
 sport, referent-scoring, and visualization settings.
 
 Drag the video to move it, drag a corner to resize it proportionally, or click
-it to toggle fullscreen. Use Show Video in Parameters to hide or restore it.
+it to toggle fullscreen. In Parameters, use Show Video to hide or restore it,
+Video Interactive to enable or disable mouse interaction with it, and Video
+Opacity (0 to 1) to see the scene through it. Camera FOV adjusts the Three.js
+camera's vertical field of view in degrees (greater than 0 and less than 180).
