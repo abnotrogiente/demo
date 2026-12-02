@@ -60,7 +60,11 @@ export class CanvasTextTexture {
         this.clear();
         this.drawBackground();
         this.drawText();
+        this.drawArrow(vector, magnitude);
+        this.texture.needsUpdate = true;
+    }
 
+    drawArrow(vector, magnitude) {
         const ctx = this.ctx;
         const x = this.canvas.width / 2;
         const y = this.canvas.height / 2;
@@ -87,6 +91,34 @@ export class CanvasTextTexture {
             ctx.lineTo(endX - dx * head + dy * head / 2, endY - dy * head - dx * head / 2);
             ctx.stroke();
         }
+    }
+
+    setEntries(entries) {
+        if (!entries.length && !this.text) return;
+        if (entries.length === 1) {
+            const entry = entries[0];
+            if (entry.vector) this.setArrow(entry.vector, entry.magnitude, entry.unit);
+            else this.setText(entry.text);
+            return;
+        }
+        this.text = entries.map(entry => entry.text ?? `${Number(entry.magnitude.toPrecision(3))} ${entry.unit}`).join("\n");
+        this.clear();
+        this.drawBackground();
+        const columns = Math.ceil(Math.sqrt(entries.length));
+        const rows = Math.ceil(entries.length / columns);
+        const cellWidth = this.canvas.width / columns;
+        const cellHeight = this.canvas.height / rows;
+        const scale = Math.min(1 / columns, 1 / rows);
+        entries.forEach((entry, index) => {
+            this.ctx.save();
+            this.ctx.translate(index % columns * cellWidth + (cellWidth - this.canvas.width * scale) / 2,
+                Math.floor(index / columns) * cellHeight + (cellHeight - this.canvas.height * scale) / 2);
+            this.ctx.scale(scale, scale);
+            const text = entry.text ?? `${Number(entry.magnitude.toPrecision(3))} ${entry.unit}`;
+            this.drawText(entry.label ? `${entry.label}: ${text}` : text, this.canvas.width - 2 * this.padding);
+            if (entry.vector) this.drawArrow(entry.vector, entry.magnitude);
+            this.ctx.restore();
+        });
         this.texture.needsUpdate = true;
     }
 
@@ -102,16 +134,13 @@ export class CanvasTextTexture {
 
     }
 
-    drawText() {
+    drawText(text = this.text, maxWidth) {
         this.ctx.font = this.font;
         this.ctx.fillStyle = this.color;
         this.ctx.textBaseline = "top";
 
-        this.ctx.fillText(
-            this.text,
-            this.padding,
-            this.padding
-        );
+        if (maxWidth === undefined) this.ctx.fillText(text, this.padding, this.padding);
+        else this.ctx.fillText(text, this.padding, this.padding, maxWidth);
     }
 
     redraw() {

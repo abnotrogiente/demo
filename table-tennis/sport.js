@@ -310,7 +310,6 @@ class Sport {
                 else {
                     if (!this.surfaceEffectsFromActor.has(actor1)) this.surfaceEffectsFromActor.set(actor1, new SurfaceEffects(actor1));
                     relationship = new SportActorRelationship(relationshipType, actor1, actor2, this.surfaceEffectsFromActor.get(actor1), contactCondition);
-                    this.surfaceEffectsFromActor.get(actor1).setOtherActor(actor2);
                     this.#updateEffectHelper(actor1);
                 }
                 if (!this.relationshipsFromActor.get(actor1).has(actor2)) this.relationshipsFromActor.get(actor1).set(actor2, new Map());
@@ -361,6 +360,8 @@ class Sport {
                 for (const extension of [...extensions]) this.removeExtension(extension);
             }
         }
+        this.surfaceEffectsFromActor?.forEach(effects => effects.dispose());
+        this.surfaceEffectsFromActor?.clear();
         if (this.actors) for (let actor of this.actors) actor.userData = {};
         sportSpecificAssets.nonPhysics.forEach(asset => {
             if (this.hasCharacteristic(asset, ReferentsCharacteristics.SCREEN_SPACE)) {
@@ -592,7 +593,8 @@ class Sport {
                 const other = this.actorByName.get(relationship.actors[1]);
                 let params = relationship.params;
                 if (shape === "Proxy" && this.surfaceEffectsFromActor.has(actor)) {
-                    params = { ...params, contactCondition: this.surfaceEffectsFromActor.get(actor).contactCondition };
+                    const sourceContact = this.relationshipsFromActor.get(actor)?.get(other)?.get(SportActorInterationTypes.CONTACT);
+                    if (sourceContact) params = { ...params, contactCondition: sourceContact.contactCondition };
                 }
                 this.#addRelationship(relationship.types, params, extension, extension.name, other, relationship.actors[1]);
             }
@@ -721,8 +723,7 @@ class Sport {
     #replaceExtensionGeometry(extension, geometry) {
         const effects = this.surfaceEffectsFromActor.get(extension);
         if (effects?.surface === extension) {
-            effects.texturePassQuad.geometry.dispose();
-            effects.texturePassQuad.geometry = geometry.clone();
+            effects.setGeometry(geometry);
         }
         extension.geometry.dispose();
         extension.geometry = geometry;
@@ -845,17 +846,16 @@ class Sport {
             owner.userData.proxy = [...extensions].reverse().find(item => this.isProxyExtension(item));
         }
         for (const [other, types] of this.relationshipsFromActor.get(extension)) {
-            for (const relationship of types.values()) this.visualizations?.forget(relationship);
+            for (const relationship of types.values()) {
+                this.visualizations?.forget(relationship);
+                this.surfaceEffectsFromActor.get(relationship.actor1)?.removeRelationship(relationship);
+            }
             this.relationshipsFromActor.get(other)?.delete(extension);
         }
         this.relationshipsFromActor.delete(extension);
         const surfaceEffects = this.surfaceEffectsFromActor.get(extension);
         if (surfaceEffects) {
-            surfaceEffects.currentRenderingTarget.dispose();
-            surfaceEffects.previousRenderingTarget.dispose();
-            surfaceEffects.texturePassQuad.geometry.dispose();
-            surfaceEffects.texturePassMaterial.dispose();
-            surfaceEffects.canvasTextTexture.texture.dispose();
+            surfaceEffects.dispose();
             this.surfaceEffectsFromActor.delete(extension);
         }
         const volumeEffects = this.volumeEffectsFromActor.get(extension);

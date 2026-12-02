@@ -24,7 +24,14 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
             this.supportVisible = true;
         }
         addRelationship() {}
-        setOtherActor() {}
+        removeRelationship() {}
+        setGeometry(geometry) {
+            this.texturePassQuad.geometry.dispose();
+            this.texturePassQuad.geometry = geometry.clone();
+        }
+        dispose() {
+            this.texturePassQuad.geometry.dispose();
+        }
         setSupportVisible(visible) { this.supportVisible = visible; }
     }
     class VolumeEffects {
