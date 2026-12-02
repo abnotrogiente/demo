@@ -505,6 +505,83 @@ test('editing lists active visualizations separately and replaces only the selec
     f.toolbar.dispose();
 });
 
+test('edit and remove visualization entries highlight both actors and restore their previous state', () => {
+    const f = fixture();
+    f.relationship.params.instantaneous.value = true;
+    f.relationship.params.trace.value = true;
+    f.other.material.uniforms.isHighLighted.value = true;
+    const supportUpdates = [];
+    f.sport.setExtensionSupportHighlight = actor => {
+        supportUpdates.push([actor, actor.material.uniforms.isHighLighted.value]);
+    };
+
+    click(f.body, 'Visualizations');
+    click(f.body, 'Edit visualization');
+    const first = findButton(f.body, 'Table / Ball - Projection - Instantaneous projection');
+    const second = findButton(f.body, 'Table / Ball - Projection - Trace projection');
+    first.onmouseenter();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, true);
+    assert.equal(f.other.material.uniforms.isHighLighted.value, true);
+    assert.deepEqual(supportUpdates.slice(-2), [[f.actor, true], [f.other, true]]);
+    first.onmouseleave();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, false);
+    assert.equal(f.other.material.uniforms.isHighLighted.value, true);
+    assert.deepEqual(supportUpdates.slice(-2), [[f.actor, false], [f.other, true]]);
+
+    second.onmouseenter();
+    second.onclick();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, false);
+    assert.equal(f.other.material.uniforms.isHighLighted.value, true);
+    click(f.body, 'Visualizations');
+    click(f.body, 'Visualizations');
+    click(f.body, 'Remove visualization');
+    const remove = findButton(f.body, 'Table / Ball - Projection');
+    remove.onmouseenter();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, true);
+    remove.onclick();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, false);
+    assert.equal(f.other.material.uniforms.isHighLighted.value, true);
+    assert.deepEqual(f.sport.visualizations.list(), []);
+    f.toolbar.dispose();
+});
+
+test('all edit entry variants highlight available actors and clear on close', () => {
+    for (const type of [SportActorInterationTypes.PROJECTION, SportActorInterationTypes.RULE]) {
+        const f = fixture();
+        f.relationship.type = type;
+        f.relationship.actor2 = f.extension;
+        f.sport.visualizations.add(f.relationship);
+        delete f.actor.material.uniforms.isHighLighted;
+        const supportUpdates = [];
+        f.sport.setExtensionSupportHighlight = actor => {
+            supportUpdates.push([actor, actor.material.uniforms.isHighLighted.value]);
+        };
+        click(f.body, 'Visualizations');
+        click(f.body, 'Edit visualization');
+        const entry = findButton(f.body, 'Table / Proxy - Projection');
+        entry.onmouseenter();
+        assert.equal(f.extension.material.uniforms.isHighLighted.value, true);
+        assert.deepEqual(supportUpdates, [[f.extension, true]]);
+        click(f.body, 'Close');
+        assert.equal(f.extension.material.uniforms.isHighLighted.value, false);
+        assert.deepEqual(supportUpdates, [[f.extension, true], [f.extension, false]]);
+        f.toolbar.dispose();
+    }
+});
+
+test('visualization hover restores a shared highlight uniform once', () => {
+    const f = fixture();
+    f.other.material.uniforms.isHighLighted = f.actor.material.uniforms.isHighLighted;
+    f.sport.visualizations.add(f.relationship);
+    click(f.body, 'Visualizations');
+    click(f.body, 'Remove visualization');
+    const entry = findButton(f.body, 'Table / Ball - Projection');
+    entry.onmouseenter();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, true);
+    f.toolbar.dispose();
+    assert.equal(f.actor.material.uniforms.isHighLighted.value, false);
+});
+
 test('metadata glyph selection restricts arrows to vector metadata', () => {
     const f = fixture();
     const metadata = {

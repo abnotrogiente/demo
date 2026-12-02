@@ -150,21 +150,27 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         editSession = { actor, created, state: created ? null : sport.captureExtensionState(actor), pendingRemoval: false };
     }
 
-    function actorButton(container, actor, onSelect) {
-        const element = button(container, actorName(actor), onSelect);
+    function highlightActorsOnHover(element, actors) {
         element.onmouseenter = () => {
             clearHover();
-            const uniform = actor.material?.uniforms?.isHighLighted;
-            if (!uniform) return;
-            const previous = uniform.value;
-            uniform.value = true;
-            sport.setExtensionSupportHighlight(actor);
+            const highlightedActors = [...new Set(actors)].filter(actor => actor.material?.uniforms?.isHighLighted);
+            const previousValues = new Map(highlightedActors.map(actor => {
+                const uniform = actor.material.uniforms.isHighLighted;
+                return [uniform, uniform.value];
+            }));
+            previousValues.forEach((previous, uniform) => { uniform.value = true; });
+            highlightedActors.forEach(actor => sport.setExtensionSupportHighlight(actor));
             endHover = () => {
-                uniform.value = previous;
-                sport.setExtensionSupportHighlight(actor);
+                previousValues.forEach((previous, uniform) => { uniform.value = previous; });
+                highlightedActors.forEach(actor => sport.setExtensionSupportHighlight(actor));
             };
         };
         element.onmouseleave = clearHover;
+    }
+
+    function actorButton(container, actor, onSelect) {
+        const element = button(container, actorName(actor), onSelect);
+        highlightActorsOnHover(element, [actor]);
     }
 
     function selectActor(title, eligible, onSelect, back, listEligible = eligible) {
@@ -339,8 +345,12 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         if (!relationships.length) panel.appendChild(createLabel('No visualizations created.'));
         relationships.forEach(relationship => {
             const label = `${actorName(relationship.actor1)} / ${actorName(relationship.actor2)} - ${relationship.name}`;
+            const relationshipButton = (text, onSelect) => {
+                const element = button(panel, text, onSelect);
+                highlightActorsOnHover(element, [relationship.actor1, relationship.actor2]);
+            };
             if (action === 'Remove') {
-                button(panel, label, () => {
+                relationshipButton(label, () => {
                     sport.visualizations.remove(relationship);
                     listVisualizations(action);
                 });
@@ -348,7 +358,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
             }
             const choices = visualizationChoices.get(relationship.type);
             if (!choices) {
-                button(panel, label, () => {
+                relationshipButton(label, () => {
                     sport.visualizations.add(relationship);
                     editParameters(relationship, () => listVisualizations(action));
                 });
@@ -356,10 +366,10 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
             }
             const active = choices.filter(choice => relationship.params[choice.parameter].value === choice.value);
             if (!active.length) {
-                button(panel, label, () => chooseVisualizationPattern(
+                relationshipButton(label, () => chooseVisualizationPattern(
                     relationship, () => listVisualizations(action), { editing: true, choice: null }));
             }
-            active.forEach(choice => button(panel, `${label} - ${choice.name}`, () => {
+            active.forEach(choice => relationshipButton(`${label} - ${choice.name}`, () => {
                 const back = () => listVisualizations(action);
                 const flow = { editing: true, choice };
                 chooseVisualization(relationship, choice.pattern, back, flow);
