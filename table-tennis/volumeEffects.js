@@ -22,6 +22,8 @@ export class VolumeEffects {
 
         this.showTrace = false;
 
+        this.otherActorPos = new Vector3();
+
         /**@type {Map<int, SportActorRelationship[]>} */
         this.relationships = new Map([
             [SportActorInterationTypes.PROJECTION, []],
@@ -124,12 +126,12 @@ export class VolumeEffects {
 
         // this.displayPlane.material.uniforms.ballPosition.value.x = this.ball.position.x;
         // this.displayPlane.material.uniforms.ballPosition.value.y = this.ball.position.z;
+        this.otherActor.getWorldPosition(this.otherActorPos);
+        this.pointsArray[this.head * 3 + 0] = this.otherActorPos.x;
+        this.pointsArray[this.head * 3 + 1] = this.otherActorPos.y;
+        this.pointsArray[this.head * 3 + 2] = this.otherActorPos.z;
 
-        this.pointsArray[this.head * 3 + 0] = this.otherActor.position.x;
-        this.pointsArray[this.head * 3 + 1] = this.otherActor.position.y;
-        this.pointsArray[this.head * 3 + 2] = this.otherActor.position.z;
-
-        this.speed.subVectors(this.otherActor.position, this.prevPos).divideScalar(dt);
+        this.speed.subVectors(this.otherActorPos, this.prevPos).divideScalar(dt);
         const speed = this.speed.length();
         const maxSpeed = 35;
         const minSpeed = 0;
@@ -164,7 +166,7 @@ export class VolumeEffects {
         // this.#texturePass();
 
         if (speed >= .1) this.prevSpeed.copy(this.speed);
-        this.prevPos.copy(this.otherActor.position);
+        this.prevPos.copy(this.otherActorPos);
 
         // this.#texturePass();
     }
