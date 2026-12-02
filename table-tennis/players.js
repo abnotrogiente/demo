@@ -308,7 +308,7 @@ export class Players {
             "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm"
         );
 
-        this.numPose = 1;
+        this.numPose = 0;
         await this.setNumPoseDetected(this.numPose);
 
         // this.setVideo(this.video);

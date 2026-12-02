@@ -61,7 +61,8 @@ export const SportName = Object.freeze({
     TABLE_TENNIS: 0,
     BOXING: 1,
     CLIMBING: 2,
-    GENERIC: 4
+    GENERIC: 4,
+    TABLE_TENNIS2: 5
 });
 
 
@@ -192,6 +193,18 @@ export const sportToAssets = {
             modelOffset: new Vector3(0, -tableDimensions.altitude + tableDimensions.height + .015, 0)
         },
     ],
+    [SportName.TABLE_TENNIS2]: [
+        {
+            name: "Table Tennis",
+            collideShape: "box",
+            dimensions: { width: 10., height: 10., depth: 10. },
+            position: new Vector3(0, 0, 0),
+            rotation: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2),
+            physics: false,
+            model: "table-tennis2.glb",
+            modelOffset: new Vector3(0, -tableDimensions.altitude + tableDimensions.height + .015, 0)
+        },
+    ],
     [SportName.GENERIC]: [
         {
             name: "cube",
@@ -272,6 +285,7 @@ export const webSocketClient = new WebSocketClient();
 export const sportTrees = {
     [SportName.TABLE_TENNIS]: {
         video: './assets/rally.mp4',
+        numHumans: 2,
         children: {
             "Player": {
                 properties: [],
@@ -365,6 +379,7 @@ export const sportTrees = {
 
     [SportName.BOXING]: {
         video: './assets/videos/round1.mp4',
+        numHumans: 2,
         children: {
             "Player": {
                 properties: [],
@@ -412,6 +427,7 @@ export const sportTrees = {
         assets: sportToAssets[SportName.BOXING]
     },
     [SportName.CLIMBING]: {
+        numHumans: 0,
         children: {
             "Climber": {
                 properties: [],
@@ -423,6 +439,18 @@ export const sportTrees = {
             },
             "Right Hand": {
                 mesh: "rRHND",
+                dimensions: { radius: .1 }
+            },
+            "Left Hand": {
+                mesh: "rLHND",
+                dimensions: { radius: .1 }
+            },
+            "Right Foot": {
+                mesh: "rRFOO",
+                dimensions: { radius: .1 }
+            },
+            "Left Foot": {
+                mesh: "rLFOO",
                 dimensions: { radius: .1 }
             },
             "Wall": {
@@ -458,11 +486,135 @@ export const sportTrees = {
                 params: {},
             },
             {
+                actors: ["Wall", "Left Hand"],
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Right Foot"],
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Left Foot"],
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
                 actors: ["ground", "Climber"],
                 types: [SportActorInterationTypes.CONTACT, SportActorInterationTypes.PROJECTION]
             },
         ],
         assets: sportToAssets[SportName.CLIMBING]
+    },
+    [SportName.TABLE_TENNIS2]: {
+        // video: './assets/rally.mp4',
+        numHumans: 0,
+        children: {
+            "Player1": {
+                properties: [],
+                attributes: [],
+                // mesh: "pelvis1",
+                // mesh: "player1mixamorigHips",
+                mesh: "Pelvis",
+                label: "Fan Zhendong",
+                hitbox: { width: 1, height: 2, depth: 1, delta: new Vector3(0, 1, 0) },
+                useBoundingBox: true,
+                // keepName: true,
+                keepMaterial: true,
+                dimensions: { radius: 1 },
+                children: [
+                    {
+                        name: "Racket",
+                        properties: [],
+                        attributes: [],
+                    }
+                ]
+            },
+            "Player2": {
+                properties: [],
+                attributes: [],
+                // mesh: "pelvis1",
+                // mesh: "player1mixamorigHips",
+                mesh: "Pelvis_1",
+                label: "Felix Lebrun",
+                hitbox: { width: 1, height: 2, depth: 1, delta: new Vector3(0, 1, 0) },
+                useBoundingBox: true,
+                // keepName: true,
+                keepMaterial: true,
+                dimensions: { radius: 1 },
+                children: [
+                    {
+                        name: "Racket",
+                        properties: [],
+                        attributes: [],
+                    }
+                ]
+            },
+
+            "Table": {
+                children: {
+                    "Plane": {
+                        properties: [],
+                        attributes: [],
+                        mesh: "Table",
+                        dimensions: { width: tableDimensions.depth, height: tableDimensions.height, depth: tableDimensions.width, modelOffset: new Vector3(0, -tableDimensions.altitude + tableDimensions.height + .015, 0) },
+                        dimensionsForExtensions: { width: tableDimensions.depth, height: 4, depth: tableDimensions.width },
+                        // surfaceForEffects: true
+                    }
+                }
+            },
+
+            "Ball": {
+                properties: [],
+                attributes: [],
+                mesh: "Ball",
+                dimensions: { radius: .3, height: 1 },
+            },
+            "ground": {
+                properties: [],
+                attributes: [],
+                mesh: "ground",
+                dimensions: { width: 20, height: 1.01, depth: 20 },
+                dimensionsForExtensions: { width: 4, height: 25, depth: 2, lookDirection: new Vector3(0, -1, 0) },
+                surfaceForEffects: true
+            }
+        },
+        relationships: [
+            {
+                actors: ["Racket", "Ball"],
+                types: ["technique", SportActorInterationTypes.CONTACT]
+            },
+            {
+                actors: ["Net", "Ball"],
+                types: [SportActorInterationTypes.CONTACT]
+            },
+            {
+                actors: ["Plane", "Ball"],
+                types: [SportActorInterationTypes.CONTACT, SportActorInterationTypes.PROJECTION],
+                params: {
+                    contactCondition: customContactCondition
+                }
+            },
+            {
+                actors: ["ground", "Player2"],
+                types: [SportActorInterationTypes.CONTACT, SportActorInterationTypes.PROJECTION]
+            },
+            {
+                actors: ["ground", "Player1"],
+                types: [SportActorInterationTypes.CONTACT, SportActorInterationTypes.PROJECTION]
+            },
+            {
+                extensions: true,
+                actors: ["Plane", "Ball"],
+                types: [SportActorInterationTypes.CONTACT, SportActorInterationTypes.PROJECTION],
+                params: {
+                    contactCondition: bounceContactCondition
+                }
+            }
+
+        ],
+        assets: sportToAssets[SportName.TABLE_TENNIS2]
     },
     [SportName.GENERIC]: {
         children: {

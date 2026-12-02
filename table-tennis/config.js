@@ -58,7 +58,7 @@ export class Config {
         this.clockAbsolute.start();
         this.params = {
             showVideo: true,
-            sport: SportName.TABLE_TENNIS,
+            sport: SportName.TABLE_TENNIS2,
             visualizations: {
                 hawkEye: true
             }

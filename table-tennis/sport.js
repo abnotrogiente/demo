@@ -201,6 +201,8 @@ class Sport {
 
         this.cleanMess();
 
+        if (sportDescription.numHumans) config.players.setNumPoseDetected(sportDescription.numHumans);
+
         if (sportDescription.video) await config.videoObject.init({ useMock: true, source: sportDescription.video })
         else await config.videoObject.init({ useMock: false });
 
@@ -407,6 +409,10 @@ class Sport {
                         })
                         config.scene.add(mesh);
 
+                        mesh.traverse(child => {
+                            console.log("added : " + child.name);
+                        })
+
                         // mesh.traverse(child => {
                         //     if (child.isMesh) {
                         //         child.material.transparent = true;
@@ -467,6 +473,7 @@ class Sport {
      * @param {*} dimensions 
      */
     #addActor(actor, name, params = undefined, surfaceForEffects = false) {
+        console.log("ADDING : " + name);
         actor.userData.params = params;
         if (params?.cloneMaterial) actor.material = actor.material.clone();
         if (params?.useBoundingBox) actor.userData.useBoundingBox = true;
