@@ -205,8 +205,7 @@ export function setShortcuts() {
 
     // Wireframe
     addKeyPressCallback("w", () => {
-        const table = config.scene.getObjectByName("Plane");
-        table.material.wireframe = !table.material.wireframe;
+        config.setWireframe(!config.wireframe);
         console.log('WIREFRAME');
     });
 

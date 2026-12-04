@@ -69,6 +69,8 @@ export class Config {
 
         this.renderScore = false;
 
+        this.wireframe = false;
+
         this.trackingMode = TrackingModes.OFFLINE_FILE;
 
         this.replayTimer = new Clock();
@@ -117,6 +119,22 @@ export class Config {
         });
 
         this.explosions = [];
+    }
+
+    setWireframe(val) {
+        this.scene.traverse(child => {
+
+            if (child.material) {
+                let wireframe = val;
+                if (!val) {
+                    child.userData.originalWireframe = child.material.wireframe;
+                }
+                else if (child.userData && child.userData.originalWireframe)
+                    wireframe = child.userData.originalWireframe;
+                child.material.wireframe = wireframe;
+            }
+        });
+        config.wireframe = val;
     }
 
     /**
