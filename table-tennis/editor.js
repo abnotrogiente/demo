@@ -114,35 +114,40 @@ export class ObjectSelector {
             this.mouse.x = (x / box.width) * 2 - 1;
             this.mouse.y = -(y / box.height) * 2 + 1;
             this.setHighlight(this.preSelectedMesh, 'isPreSelected', false);
-            this.rayCaster.setFromCamera(this.mouse, config.camera);
             this.preSelectedMesh = null;
-            let nearestDistance = Infinity;
             const eligible = actor => sport.isDisplayed(actor) && this.selectionRequest.eligible(actor);
-            sport.actors.forEach(mesh => {
-                if (!mesh.userData.useBoundingBox || !eligible(mesh)) return;
-                const hitbox = mesh.userData.hitbox;
-                if (hitbox && hitbox.delta) this.v3tmp2.copy(hitbox.delta);
-                else this.v3tmp2.set(0, 0, 0);
-                const bbox = hitbox ?
-                    new Box3().setFromCenterAndSize(
-                        mesh.getWorldPosition(this.v3tmp1).add(this.v3tmp2),
-                        this.v3tmp3.set(hitbox.width, hitbox.height, hitbox.depth)) :
-                    new Box3().setFromObject(mesh);
+            const pick = (camera, screenSpace) => {
+                this.rayCaster.setFromCamera(this.mouse, camera);
+                let nearestDistance = Infinity;
+                let selected = null;
+                const inScene = actor => sport.screenSpace.contains(actor) === screenSpace;
+                sport.actors.forEach(mesh => {
+                    if (!mesh.userData.useBoundingBox || !eligible(mesh) || !inScene(mesh)) return;
+                    const hitbox = mesh.userData.hitbox;
+                    if (hitbox && hitbox.delta) this.v3tmp2.copy(hitbox.delta);
+                    else this.v3tmp2.set(0, 0, 0);
+                    const bbox = hitbox ?
+                        new Box3().setFromCenterAndSize(
+                            mesh.getWorldPosition(this.v3tmp1).add(this.v3tmp2),
+                            this.v3tmp3.set(hitbox.width, hitbox.height, hitbox.depth)) :
+                        new Box3().setFromObject(mesh);
 
-                const point = this.rayCaster.ray.intersectBox(bbox, this.v3tmp3);
-                if (point) {
-                    const distance = this.rayCaster.ray.origin.distanceTo(point);
-                    if (distance < nearestDistance) {
-                        nearestDistance = distance;
-                        this.preSelectedMesh = mesh;
+                    const point = this.rayCaster.ray.intersectBox(bbox, this.v3tmp3);
+                    if (point) {
+                        const distance = this.rayCaster.ray.origin.distanceTo(point);
+                        if (distance < nearestDistance) {
+                            nearestDistance = distance;
+                            selected = mesh;
+                        }
                     }
-                }
-            });
-            const candidates = sport.actorsNoBoundingBox.filter(eligible);
-            const intersectedActor = findIntersectedActor(
-                this.rayCaster.intersectObjects(candidates, true), sport.actors, candidates, nearestDistance
-            );
-            if (intersectedActor) this.preSelectedMesh = intersectedActor;
+                });
+                const candidates = sport.actorsNoBoundingBox.filter(actor => eligible(actor) && inScene(actor));
+                return findIntersectedActor(
+                    this.rayCaster.intersectObjects(candidates, true), sport.actors, candidates, nearestDistance
+                ) || selected;
+            };
+            sport.screenSpace.scene.updateMatrixWorld(true);
+            this.preSelectedMesh = pick(sport.screenSpace.camera, true) || pick(config.camera, false);
             this.setHighlight(this.preSelectedMesh, 'isPreSelected', true);
         };
 

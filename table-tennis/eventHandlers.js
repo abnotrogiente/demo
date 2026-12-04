@@ -4,8 +4,9 @@
  */
 
 import { config } from './config';
+import { sport } from './sport';
 
-export function setupEventHandlers(camera, renderer, video) {
+export function setupEventHandlers(camera, renderer, video, composer) {
     // Keyboard event handler
     const onkeydown = async function (e) {
         if (e.which === ' '.charCodeAt(0)) {
@@ -32,9 +33,12 @@ export function setupEventHandlers(camera, renderer, video) {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        sport.screenSpace.resize(window.innerWidth, window.innerHeight);
     };
 
     window.addEventListener('resize', onWindowResize, false);
+    sport.screenSpace.resize(window.innerWidth, window.innerHeight);
 
     return {
         onkeydown,

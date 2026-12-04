@@ -284,7 +284,7 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
         addEditActions();
     }
 
-    function editParameters(item, back, onChange = () => {}, actor = null, settings = {}) {
+    function editParameters(item, back, onChange = (name, value) => { item.params[name].value = value; }, actor = null, settings = {}) {
         view(settings.title || item.name, back);
         editedExtension = actor;
         const isMetadata = item.type === SportActorInterationTypes.METADATA && !actor;
@@ -308,7 +308,6 @@ export function createAuthoringToolbar({ sport, selector, referentMover }) {
                     !arrowMetadataModes.includes(value)) return;
                 const option = button(options, key, () => {
                     if (param.value === value) return;
-                    param.value = value;
                     onChange(name, value);
                     if (isMetadata && name === 'glyph') {
                         if (value === GlyphModes.ARROW && !arrowMetadataModes.includes(item.params.metaData.value)) {

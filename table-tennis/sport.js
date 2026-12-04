@@ -11,6 +11,7 @@ import { createEnglobingShape, createExtendedReferent, planePosePresets, scoring
 import { loadAsset } from "./asset-loader";
 import { VolumeEffects } from "./volumeEffects";
 import { VisualizationRegistry } from "./visualizationRegistry";
+import { ScreenSpace } from "./screenSpace";
 
 
 const Z = new Vector3(0, 0, 1);
@@ -184,6 +185,7 @@ class Sport {
         this.extensionSupportsVisible = true;
         this.hiddenSupportMaterials = new WeakMap();
         this.hiddenSupportTransparency = new WeakMap();
+        this.screenSpace = new ScreenSpace();
     }
 
     /**
@@ -362,7 +364,14 @@ class Sport {
         }
         this.surfaceEffectsFromActor?.forEach(effects => effects.dispose());
         this.surfaceEffectsFromActor?.clear();
-        if (this.actors) for (let actor of this.actors) actor.userData = {};
+        if (this.actors) {
+            for (const actor of this.actors) {
+                if (this.hasCharacteristic(actor, ReferentsCharacteristics.SCREEN_SPACE)) {
+                    this.setCharacteristic(actor, ReferentsCharacteristics.SCREEN_SPACE, false);
+                }
+                actor.userData = {};
+            }
+        }
         sportSpecificAssets.nonPhysics.forEach(asset => {
             if (this.hasCharacteristic(asset, ReferentsCharacteristics.SCREEN_SPACE)) {
                 this.setCharacteristic(asset, ReferentsCharacteristics.SCREEN_SPACE, false);
@@ -733,10 +742,12 @@ class Sport {
         if (!this.actors.includes(extension) || !this.isExtension(extension)) throw new Error("Pose presets require a registered extension.");
         const owner = extension.userData.extensionOwner;
         if (name === "Center on actor" && extension.userData.extensionShape !== "Plane Extrusion") {
-            const position = owner.getWorldPosition(new Vector3());
-            if (extension.parent) extension.parent.worldToLocal(position);
-            extension.position.copy(position);
-            extension.updateMatrix();
+            if (!this.hasCharacteristic(extension, ReferentsCharacteristics.SCREEN_SPACE)) {
+                const position = owner.getWorldPosition(new Vector3());
+                if (extension.parent) extension.parent.worldToLocal(position);
+                extension.position.copy(position);
+                extension.updateMatrix();
+            }
             this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, EnableModes.DISABLED);
             return;
         }
@@ -746,17 +757,24 @@ class Sport {
         const pose = createExtendedReferent(owner, "Plane Extrusion", dimensionsForExtensions, dimensions, preset);
         if (preset.heightOffset) pose.position.y += pose.geometry.parameters.height * preset.heightOffset;
         if (preset.heightScale !== undefined) pose.scale.y = preset.heightScale;
-        pose.position.add(owner.getWorldPosition(new Vector3()));
-        pose.updateMatrix();
-        const local = pose.matrix.clone();
-        if (extension.parent) {
-            extension.parent.updateWorldMatrix(true, false);
-            local.premultiply(new Matrix4().copy(extension.parent.matrixWorld).invert());
+        const screenSpace = this.hasCharacteristic(extension, ReferentsCharacteristics.SCREEN_SPACE);
+        if (screenSpace) {
+            extension.quaternion.copy(pose.quaternion);
+            extension.scale.copy(pose.scale);
+        } else {
+            pose.position.add(owner.getWorldPosition(new Vector3()));
+            pose.updateMatrix();
+            const local = pose.matrix.clone();
+            if (extension.parent) {
+                extension.parent.updateWorldMatrix(true, false);
+                local.premultiply(new Matrix4().copy(extension.parent.matrixWorld).invert());
+            }
+            local.decompose(extension.position, extension.quaternion, extension.scale);
         }
-        local.decompose(extension.position, extension.quaternion, extension.scale);
         extension.matrixAutoUpdate = true;
         extension.updateMatrix();
         this.#replaceExtensionGeometry(extension, pose.geometry);
+        if (screenSpace) this.screenSpace.updateActorSize(extension);
         this.setCharacteristic(extension, ReferentsCharacteristics.FACE_CULLING, pose.material.side);
         this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, preset.cameraFacing ?? EnableModes.DISABLED);
         pose.material.dispose();
@@ -774,9 +792,9 @@ class Sport {
         extension.traverse(child => {
             const materials = (Array.isArray(child.material) ? child.material : [child.material]).filter(Boolean);
             const properties = new Map();
-            for (const key of ["originalRenderOrder", "originalTransparence", "positionBeforeScreenSpace", "rotationBeforeScreenSpace", "parentBeforeScreenSpace", "display", "planePreset"]) {
+            for (const key of ["originalRenderOrder", "originalTransparence", "positionBeforeScreenSpace", "rotationBeforeScreenSpace", "scaleBeforeScreenSpace", "matrixBeforeScreenSpace", "matrixAutoUpdateBeforeScreenSpace", "parentBeforeScreenSpace", "display", "planePreset"]) {
                 let value = child.userData[key];
-                if ((key === "positionBeforeScreenSpace" || key === "rotationBeforeScreenSpace") && value) value = value.clone();
+                if (["positionBeforeScreenSpace", "rotationBeforeScreenSpace", "scaleBeforeScreenSpace", "matrixBeforeScreenSpace"].includes(key) && value) value = value.clone();
                 properties.set(key, { present: Object.hasOwn(child.userData, key), value });
             }
             objects.push({
@@ -790,6 +808,7 @@ class Sport {
             characteristics, objects, parent: extension.parent,
             position: extension.position.clone(), quaternion: extension.quaternion.clone(),
             scale: extension.scale.clone(), matrix: extension.matrix.clone(), matrixAutoUpdate: extension.matrixAutoUpdate,
+            screenSpaceLength: this.screenSpace.actors.get(extension),
             geometry: extension.userData.extensionShape === "Plane Extrusion" ? extension.geometry.clone() : null,
         };
     }
@@ -810,6 +829,10 @@ class Sport {
         if (state.geometry) {
             this.#replaceExtensionGeometry(extension, state.geometry);
             state.geometry = null;
+        }
+        if (state.screenSpaceLength !== undefined) {
+            this.screenSpace.actors.set(extension, state.screenSpaceLength);
+            this.screenSpace.updateCamera();
         }
         for (const { child, properties, layerMask, renderOrder, materials } of state.objects) {
             child.layers.mask = layerMask;
@@ -913,6 +936,10 @@ class Sport {
         if (param === null) {
             param = characteristic.defaultParam;
         }
+        console.log("before : " + value);
+        console.log("char : " + JSON.stringify(characteristic.params))
+        if (characteristicType === ReferentsCharacteristics.SCREEN_SPACE && Boolean(characteristic.params[param].value) === Boolean(value)) return;
+        console.log("after");
         characteristic.params[param].value = value;
         switch (characteristicType) {
             case ReferentsCharacteristics.ALWAYS_VISIBLE:
@@ -952,38 +979,43 @@ class Sport {
      * @param {*} value 
      */
     #setScreenSpace(actor, value) {
-        let dimensions = actor.userData.dimensions;
-        if (!dimensions) {
-            console.warn("setting a referent to screen space but no dimensions was provided for this referent : " + actor.name);
-            dimensions = { radius: 1 };
-            // return;
-        }
+        console.log("Setting scrreen space : " + actor.name);
         if (value) {
-
-            // actor.parent.remove(actor);
-            const length = Math.max(dimensions.radius ?? 0, dimensions.width ?? 0, dimensions.depth ?? 0, dimensions.height ?? 0);
             actor.userData.positionBeforeScreenSpace = actor.position.clone();
             actor.userData.rotationBeforeScreenSpace = actor.rotation.clone();
+            actor.userData.scaleBeforeScreenSpace = actor.scale.clone();
+            actor.userData.matrixBeforeScreenSpace = actor.matrix.clone();
+            actor.userData.matrixAutoUpdateBeforeScreenSpace = actor.matrixAutoUpdate;
             actor.userData.parentBeforeScreenSpace = actor.parent;
-            config.camera.add(actor);
-
-            actor.position.set(1., 0.4, -1);
+            this.screenSpace.scene.add(actor);
+            if (!actor.matrixAutoUpdate) actor.matrix.decompose(actor.position, actor.quaternion, actor.scale);
+            actor.matrixAutoUpdate = true;
+            actor.position.set(0, 0, 0);
             actor.quaternion.set(0, 0, 0, 1);
-            actor.position.multiplyScalar(length * 1.5);
-            console.log("length : " + length);
-            const p = new Vector3();
-            actor.getWorldPosition(p);
-            console.log("world position : " + JSON.stringify(p));
-            actor.getWorldScale(p)
-            console.log("world scale : " + JSON.stringify(p));
-
-
+            actor.updateMatrix();
+            const bounds = new Box3().setFromObject(actor);
+            const size = bounds.isEmpty() ? new Vector3() : bounds.getSize(new Vector3());
+            const dimensions = actor.userData.dimensions || {};
+            let length = Math.max(size.x, size.y, size.z) ||
+                Math.max((dimensions.radius ?? 0) * 2, dimensions.width ?? 0, dimensions.depth ?? 0, dimensions.height ?? 0);
+            if (!length) {
+                console.warn(`Cannot determine screen-space dimensions for ${actor.name}; using a size of 1.`);
+                length = 1;
+            }
+            this.screenSpace.add(actor, length);
+            actor.position.set(1, 0.4, -1).multiplyScalar(length * 1.5);
+            actor.updateMatrix();
         }
         else {
-            config.camera.remove(actor);
-            actor.userData.parentBeforeScreenSpace.add(actor);
+            this.screenSpace.remove(actor);
+            actor.removeFromParent();
+            actor.userData.parentBeforeScreenSpace?.add(actor);
             actor.position.copy(actor.userData.positionBeforeScreenSpace);
             actor.rotation.copy(actor.userData.rotationBeforeScreenSpace);
+            actor.scale.copy(actor.userData.scaleBeforeScreenSpace);
+            actor.matrix.copy(actor.userData.matrixBeforeScreenSpace);
+            actor.matrixAutoUpdate = actor.userData.matrixAutoUpdateBeforeScreenSpace;
+            actor.matrixWorldNeedsUpdate = true;
         }
     }
 
@@ -1130,13 +1162,6 @@ class Sport {
             }
         })
         // this.actorsByCaracteristics.get(ReferentsCharacteristics.CAMERA_FACING).forEach(actor => this.#updateCameraFacing(actor));
-        // this.actorsByCaracteristics.get(ReferentsCharacteristics.SCREEN_SPACE).forEach(actor => {
-        //     const p = new Vector3();
-        //     actor.getWorldPosition(p);
-        //     console.log("world position : " + JSON.stringify(p));
-        //     actor.getWorldScale(p)
-        //     console.log("world scale : " + JSON.stringify(p));
-        // });
     }
 
     /**
@@ -1165,6 +1190,9 @@ class Sport {
         const newWorldMatrix = deltaMatrix
             .clone()
             .multiply(mesh.matrixWorld);
+        if (this.screenSpace.contains(mesh)) {
+            newWorldMatrix.setPosition(new Vector3().setFromMatrixPosition(mesh.matrixWorld));
+        }
 
         // Convert world transform back to local space.
         if (mesh.parent) {
@@ -1179,7 +1207,12 @@ class Sport {
             mesh.matrix.copy(newWorldMatrix);
         }
 
-        mesh.matrixAutoUpdate = false;
+        if (this.screenSpace.contains(mesh)) {
+            mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+            mesh.matrixAutoUpdate = true;
+        } else {
+            mesh.matrixAutoUpdate = false;
+        }
     }
 
     /**
@@ -1187,19 +1220,14 @@ class Sport {
      * @param {Mesh} actor 
      */
     #updateCameraFacing(actor) {
+        const camera = this.screenSpace.contains(actor) ? this.screenSpace.camera : config.camera;
         if (actor.userData.lookDirection) {
-            this.#rotateLocalToWorld(actor, actor.userData.lookDirection, config.camera.getWorldDirection(new Vector3()));
+            this.#rotateLocalToWorld(actor, actor.userData.lookDirection, camera.getWorldDirection(new Vector3()));
             // actor.quaternion.setFromUnitVectors(actor.userData.lookDirection, new Vector3(0, 0, 1));
         }
-        else actor.lookAt(config.camera.position);
-    }
-
-    /**
-     * 
-     * @param {Mesh} actor 
-     */
-    #updateScreenSpace(actor) {
-
+        else if (camera.isOrthographicCamera) {
+            actor.lookAt(actor.getWorldPosition(new Vector3()).sub(camera.getWorldDirection(new Vector3())));
+        } else actor.lookAt(camera.position);
     }
 
     configureSelector() {

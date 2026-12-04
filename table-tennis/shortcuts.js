@@ -7,6 +7,7 @@ import { sport, SportActorCharacteristic } from "./sport";
 import { cameraCalibrationGenerator } from "./camera-pose-generation";
 
 export function setShortcuts() {
+    const findActor = name => config.scene.getObjectByName(name) || sport.screenSpace.scene.getObjectByName(name);
 
     //SHOW TRACKING CAMERAS
     addKeyPressCallback("c", () => {
@@ -23,21 +24,24 @@ export function setShortcuts() {
 
     //TABLE SHOW PROXY
     addKeyPressCallback("p", () => {
-        const tableProxy = config.scene.getObjectByName("Proxy Plane");
+        const tableProxy = findActor("Proxy Plane");
         sport.display(tableProxy, !sport.isDisplayed(tableProxy));
-        sport.setCharacteristic(tableProxy, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        if (!sport.hasCharacteristic(tableProxy, ReferentsCharacteristics.ALWAYS_VISIBLE)) sport.setCharacteristic(tableProxy, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
         sport.setCharacteristic(tableProxy, ReferentsCharacteristics.SCREEN_SPACE, true);
     });
 
     //HUMAN SHOW PROXY
     addKeyPressCallback("h", () => {
-        const humanProxy = config.scene.getObjectByName("Proxy player1skinned mesh");
+        const humanProxy = findActor("Proxy player1skinned mesh");
         sport.display(humanProxy, !sport.isDisplayed(humanProxy));
 
         // sport.setCharacteristic(humanProxy, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        const wasScreenSpace = sport.hasCharacteristic(humanProxy, ReferentsCharacteristics.SCREEN_SPACE);
         sport.setCharacteristic(humanProxy, ReferentsCharacteristics.SCREEN_SPACE, true);
-        humanProxy.position.x *= -1;
-        humanProxy.position.y *= -2;
+        if (!wasScreenSpace) {
+            humanProxy.position.x *= -1;
+            humanProxy.position.y *= -2;
+        }
         if (humanProxy.userData.setForDemo) return;
         humanProxy.scale.multiplyScalar(0.4);
         humanProxy.userData.setForDemo = true;
@@ -155,7 +159,7 @@ export function setShortcuts() {
         const poses2 = effectShader2.uniforms.markerPoses.value;
         poses2[0].set(0, 0.4, 0.);
 
-        const proxy = config.scene.getObjectByName("Proxy Plane");
+        const proxy = findActor("Proxy Plane");
         const effectShader3 = sport.surfaceEffectsFromActor.get(proxy).shader;
         effectShader3.uniforms.numMarkers.value = prevNumMarkers == 0 ? 2 : 0;
         const poses3 = effectShader3.uniforms.markerPoses.value;
@@ -167,15 +171,16 @@ export function setShortcuts() {
 
     //SCORE
     addKeyPressCallback("s", () => {
-        const pannel = config.scene.getObjectByName("Half X Ball");
+        const pannel = findActor("Half X Ball");
         const ball = config.scene.getObjectByName("Ball");
 
         const metadataRelationship = sport.relationshipsFromActor.get(ball).get(pannel).get(SportActorInterationTypes.METADATA);
         metadataRelationship.params.metaData.value = MetaDataModes.SCORE;
         sport.display(pannel, !sport.isDisplayed(pannel));
-        sport.setCharacteristic(pannel, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        if (!sport.hasCharacteristic(pannel, ReferentsCharacteristics.ALWAYS_VISIBLE)) sport.setCharacteristic(pannel, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
+        const wasScreenSpace = sport.hasCharacteristic(pannel, ReferentsCharacteristics.SCREEN_SPACE);
         sport.setCharacteristic(pannel, ReferentsCharacteristics.SCREEN_SPACE, true);
-        pannel.position.y *= -1.8;
+        if (!wasScreenSpace) pannel.position.y *= -1.8;
         // score = 0;
 
     });

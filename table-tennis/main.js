@@ -75,7 +75,7 @@ async function main() {
     // const ball_positions = await parseCsv("./assets/ball_traj_3D.csv");
 
     // Setup event handlers
-    setupEventHandlers(camera, renderer, video);
+    setupEventHandlers(camera, renderer, video, composer);
 
     // Create calibration update callback
     const updateCalibrationFn = createUpdateCalibrationCallback(

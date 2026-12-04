@@ -6,7 +6,6 @@
 import { Euler, Vector3 } from "three";
 import { config } from "./config";
 import { ObjectSelector } from "./editor";
-import { referentMover } from "./manipulation";
 import { referentScoring } from "./referent-selection";
 // import { testRetargeter } from "./retarget";
 import { sport } from "./sport";
@@ -58,7 +57,6 @@ export function startAnimationLoop(renderer, composer, physics, players, cvHelpe
         // Physics update
         physics.stepSimulation(delta);
 
-        referentMover.update();
         // retargeter.update(delta);
         // testRetargeter.update(delta);
 
@@ -72,7 +70,10 @@ export function startAnimationLoop(renderer, composer, physics, players, cvHelpe
         for (let explosion of config.explosions) explosion.update(delta);
         referentScoring.update();
         // Render
-        if (!config.renderScore) composer.render();
+        if (!config.renderScore) {
+            composer.render();
+            sport.screenSpace.render(renderer);
+        }
     };
 
     animation();

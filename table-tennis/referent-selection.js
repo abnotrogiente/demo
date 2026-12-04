@@ -190,7 +190,7 @@ export class ReferentScoring {
             const mat = this.material.clone();
             mesh.material = mat;
             mat.uniforms.render.value = config.renderScore;
-            mat.uniforms.screenSpace.value = sport.hasCharacteristic(mesh, ReferentsCharacteristics.SCREEN_SPACE);
+            mat.uniforms.screenSpace.value = sport.screenSpace.contains(mesh);
             mesh.layers.set(0);
             mat.opacity = 1.;
             materials.push(mat);
@@ -209,12 +209,14 @@ export class ReferentScoring {
         if (!config.renderScore) config.renderer.setRenderTarget(this.scoreRenderTarget);
         // config.renderer.setRenderTarget(this.renderTargets);
         config.renderer.render(config.scene, config.camera);
+        sport.screenSpace.render(config.renderer);
         this.#findBests(this.numProposition);
 
         // materials.forEach(mat => mat.uniforms.render.value = true);
         materials.forEach(mat => mat.uniforms.bestId.value.copy(this.bestId));
         config.renderer.setRenderTarget(null);
         config.renderer.render(config.scene, config.camera);
+        sport.screenSpace.render(config.renderer);
 
 
         let numDisplayed = 0;

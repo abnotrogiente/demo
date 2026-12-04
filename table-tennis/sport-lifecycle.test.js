@@ -273,28 +273,36 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         sport.removeExtension(targetPlane);
 
         sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, true);
+        assert.equal(second.parent, sport.screenSpace.scene);
+        assert.ok(second.position.distanceTo(new Vector3(1.5, 0.6, -1.5)) < 1e-10);
         second.position.set(1, 2, -3);
         const screenPosition = second.position.clone();
         const savedParent = second.userData.parentBeforeScreenSpace;
         const savedPosition = second.userData.positionBeforeScreenSpace.clone();
         const screenState = sport.captureExtensionState(second);
+        sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, true);
+        assert.ok(second.position.equals(screenPosition));
         sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, false);
         second.position.set(4, 5, 6);
         sport.restoreExtensionState(second, screenState);
         sport.discardExtensionState(screenState);
-        assert.equal(second.parent, config.camera);
+        assert.equal(second.parent, sport.screenSpace.scene);
         assert.ok(second.position.equals(screenPosition));
         assert.equal(second.userData.parentBeforeScreenSpace, savedParent);
         assert.ok(second.userData.positionBeforeScreenSpace.equals(savedPosition));
         sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, false);
+        assert.equal(second.parent, savedParent);
+        assert.ok(second.position.equals(savedPosition));
+        sport.setCharacteristic(second, ReferentsCharacteristics.SCREEN_SPACE, false);
+        assert.equal(second.parent, savedParent);
 
         const third = sport.createExtension(ball, 'Plane Extrusion');
         assert.equal(third.name, 'Plane Extrusion - Ball - 3');
         sport.setCharacteristic(third, ReferentsCharacteristics.SCREEN_SPACE, true);
-        assert.equal(third.parent, config.camera);
+        assert.equal(third.parent, sport.screenSpace.scene);
         sport.removeExtension(third);
         assert.equal(third.parent, null);
-        assert.equal(config.camera.children.includes(third), false);
+        assert.equal(sport.screenSpace.actors.has(third), false);
 
         const proxy = sport.createExtension(ball, 'Proxy');
         const helper = proxy.userData.proxyForSurfaceEffects;
@@ -352,7 +360,13 @@ test('extensions are created on demand and scoring cleanup preserves manual exte
         assert.equal(sport.scoringExtensions.size, 0);
         assert.equal(sport.scoringExtensionsEnabled, false);
         assert.equal(sport.actors.includes(retained), true);
+        const ballParent = ball.parent;
+        const ballPosition = ball.position.clone();
+        sport.setCharacteristic(ball, ReferentsCharacteristics.SCREEN_SPACE, true);
         sport.cleanMess();
+        assert.equal(ball.parent, ballParent);
+        assert.ok(ball.position.equals(ballPosition));
+        assert.equal(sport.screenSpace.actors.size, 0);
     } finally {
         hooks.deregister();
         delete globalThis.__sportLifecycleMocks;
