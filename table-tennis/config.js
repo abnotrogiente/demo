@@ -121,6 +121,16 @@ export class Config {
         this.explosions = [];
     }
 
+    setVideoVisible(visible) {
+        this.params.showVideo = visible;
+        this.players.setVideoVisible(visible);
+        this.cvHelper.setVideoVisible(visible);
+    }
+
+    hasVideo() {
+        return this.videoObject.webcamVideo !== undefined;
+    }
+
     setWireframe(val) {
         this.scene.traverse(child => {
 

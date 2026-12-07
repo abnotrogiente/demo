@@ -205,8 +205,8 @@ class Sport {
 
         if (sportDescription.numHumans) config.players.setNumPoseDetected(sportDescription.numHumans);
 
-        if (sportDescription.video) await config.videoObject.init({ useMock: true, source: sportDescription.video })
-        else await config.videoObject.init({ useMock: false });
+        if (sportDescription.video) await config.videoObject.init({ useMock: sportDescription.video != "webcam", source: sportDescription.video });
+        else await config.videoObject.init({ noVideo: true });
 
         config.players.setVideo(config.videoObject);
         await config.cvHelper.init(config.videoObject);
@@ -419,9 +419,9 @@ class Sport {
                         })
                         config.scene.add(mesh);
 
-                        mesh.traverse(child => {
-                            console.log("added : " + child.name);
-                        })
+                        // mesh.traverse(child => {
+                        //     console.log("added : " + child.name);
+                        // })
 
                         // mesh.traverse(child => {
                         //     if (child.isMesh) {
@@ -483,7 +483,6 @@ class Sport {
      * @param {*} dimensions 
      */
     #addActor(actor, name, params = undefined, surfaceForEffects = false) {
-        console.log("ADDING : " + name);
         actor.userData.params = params;
         if (params?.cloneMaterial) actor.material = actor.material.clone();
         if (params?.useBoundingBox) actor.userData.useBoundingBox = true;
@@ -936,10 +935,7 @@ class Sport {
         if (param === null) {
             param = characteristic.defaultParam;
         }
-        console.log("before : " + value);
-        console.log("char : " + JSON.stringify(characteristic.params))
         if (characteristicType === ReferentsCharacteristics.SCREEN_SPACE && Boolean(characteristic.params[param].value) === Boolean(value)) return;
-        console.log("after");
         characteristic.params[param].value = value;
         switch (characteristicType) {
             case ReferentsCharacteristics.ALWAYS_VISIBLE:

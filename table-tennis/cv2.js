@@ -84,6 +84,9 @@ export class CV_Helper {
      * @param {Mesh} ball 
      */
     async init(videoObj, ball) {
+        if (!videoObj.webcamVideo) {
+            return;
+        }
         const video_src = videoObj.webcamVideo;
         this.videoDuration = videoObj.duration;
         this.video_src = video_src;
@@ -195,6 +198,7 @@ export class CV_Helper {
     }
 
     processFrame() {
+        if (!config.hasVideo() || !this.src) return;
         this.setVideoVisible(config.params.showVideo);
         try {
 

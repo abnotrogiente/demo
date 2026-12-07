@@ -390,6 +390,10 @@ export class Players {
     }
 
     setVideo(video) {
+        if (!video.webcamVideo) {
+            this.setNumPoseDetected(0);
+            return;
+        }
         if (this.canvas_2D) {
             document.body.removeChild(this.canvas_2D);
         }
@@ -417,6 +421,7 @@ export class Players {
 
 
     detectFrame(dt) {
+        if (!config.hasVideo() || !this.canvas_2D) return;
         if (!this.video.webcamVideo) return;
         this.canvas_2D.hidden = !config.params.showVideo;
         this.ctx_2D.clearRect(0, 0, this.canvas_2D.width, this.canvas_2D.height);

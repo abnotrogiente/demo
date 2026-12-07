@@ -24,9 +24,7 @@ export function initUI(video, players, cvHelper) {
         type: "checkbox",
         getValue: () => config.params.showVideo,
         setValue: visible => {
-            config.params.showVideo = visible;
-            cvHelper.setVideoVisible(visible);
-            players.setVideoVisible(visible);
+            config.setVideoVisible(visible);
         }
     });
     registerParameter({

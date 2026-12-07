@@ -25,9 +25,9 @@ export async function loadAsset({
 
         config.mixer = new AnimationMixer(gltf.scene);
         const clips = gltf.animations;
-        console.log("animations : " + JSON.stringify(clips));
+        // console.log("animations : " + JSON.stringify(clips));
         clips.forEach(clip => {
-            console.log("CLIP : " + clip.name);
+            // console.log("CLIP : " + clip.name);
             const action = config.mixer.clipAction(clip);
             action.play();
         });

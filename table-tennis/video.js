@@ -21,6 +21,8 @@
 const DEFAULT_USE_MOCK = true;
 
 import { Camera, Vector3 } from "three";
+import { config } from "./config";
+// import { config } from "./config";
 
 const POINTS = ["0", "1", "2", "3", "10", "12", "13", "14", "15", "16", "17", "18", "19"]
 
@@ -39,10 +41,15 @@ export class Video {
         this.camera = new Camera();
     }
 
-    async init({ useMock = DEFAULT_USE_MOCK, source = undefined }) {
+    async init({ useMock = DEFAULT_USE_MOCK, source = undefined, noVideo = false }) {
         if (this.webcamVideo) {
             this.webcamVideo.pause();
             this.webcamVideo.removeAttribute("src");
+        }
+        config.setVideoVisible(!noVideo);
+        if (noVideo) {
+            this.webcamVideo = undefined;
+            return;
         }
         this.useMock = useMock;
         this.#setCameraParameters();
