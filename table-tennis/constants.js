@@ -433,6 +433,7 @@ export const sportTrees = {
                 properties: [],
                 attributes: [],
                 mesh: "rABDO",
+                label: "Aleksandra Miroslaw",
                 // mesh: "ground",
                 keepMaterial: true,
                 dimensions: { radius: 1 },
@@ -479,12 +480,6 @@ export const sportTrees = {
                 params: {},
             },
             {
-                actors: ["Wall", "Climber"],
-                extensions: true,
-                types: [SportActorInterationTypes.PROJECTION],
-                params: {},
-            },
-            {
                 actors: ["Wall", "Right Hand"],
                 types: [SportActorInterationTypes.CONTACT],
                 params: {},
@@ -501,6 +496,36 @@ export const sportTrees = {
             },
             {
                 actors: ["Wall", "Left Foot"],
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Climber"],
+                extensions: true,
+                types: [SportActorInterationTypes.PROJECTION],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Right Hand"],
+                extensions: true,
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Left Hand"],
+                extensions: true,
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Right Foot"],
+                extensions: true,
+                types: [SportActorInterationTypes.CONTACT],
+                params: {},
+            },
+            {
+                actors: ["Wall", "Left Foot"],
+                extensions: true,
                 types: [SportActorInterationTypes.CONTACT],
                 params: {},
             },

@@ -44,6 +44,38 @@ const scenePresets = new Map(
 
 
 
+        }],
+        [SportName.CLIMBING, () => {
+            const climber = config.scene.getObjectByName("Climber");
+            const LH = config.scene.getObjectByName("Left Hand");
+            const RH = config.scene.getObjectByName("Right Hand");
+            const LF = config.scene.getObjectByName("Left Foot");
+            const RF = config.scene.getObjectByName("Right Foot");
+            const wall = config.scene.getObjectByName("Wall");
+
+            const planeExtension = sport.createExtension(wall, "Plane Extrusion");
+            sport.applyExtensionPosePreset(planeExtension, 'Border +X');
+            sport.relationshipsFromActor.get(planeExtension).get(climber).get(SportActorInterationTypes.PROJECTION).params.trace.value = true;
+
+            const proxy = sport.createExtension(wall, 'Proxy');
+            sport.setCharacteristic(proxy, ReferentsCharacteristics.SCREEN_SPACE, true);
+            sport.relationshipsFromActor.get(proxy).get(climber).get(SportActorInterationTypes.PROJECTION).params.trace.value = true;
+            sport.relationshipsFromActor.get(proxy).get(LH).get(SportActorInterationTypes.CONTACT).params.bounce.value = BounceModes.COLOR_TEMP;
+            sport.relationshipsFromActor.get(proxy).get(RH).get(SportActorInterationTypes.CONTACT).params.bounce.value = BounceModes.COLOR_TEMP;
+
+            sport.relationshipsFromActor.get(wall).get(LH).get(SportActorInterationTypes.CONTACT).params.bounce.value = BounceModes.RIPPLE;
+            sport.relationshipsFromActor.get(wall).get(RH).get(SportActorInterationTypes.CONTACT).params.bounce.value = BounceModes.RIPPLE;
+            sport.relationshipsFromActor.get(wall).get(LF).get(SportActorInterationTypes.CONTACT).params.bounce.value = BounceModes.EXPLOSION;
+            sport.relationshipsFromActor.get(wall).get(RF).get(SportActorInterationTypes.CONTACT).params.bounce.value = BounceModes.EXPLOSION;
+
+            const wallVolume = sport.createExtension(wall, "Volume Extrusion");
+            sport.relationshipsFromActor.get(wallVolume).get(climber).get(SportActorInterationTypes.PROJECTION).params.trace.value = true;
+
+            const labelPlane = sport.createExtension(climber, "Plane Extrusion");
+            sport.applyExtensionPosePreset(labelPlane, 'Label pose');
+            const metadata = sport.relationshipsFromActor.get(labelPlane).get(climber).get(SportActorInterationTypes.METADATA);
+            metadata.params.metaData.value = MetaDataModes.SPEED;
+            metadata.params.glyph.value = GlyphModes.TEXT;
         }]
     ]
 );
