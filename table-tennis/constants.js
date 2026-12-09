@@ -457,7 +457,11 @@ export const sportTrees = {
                 mesh: "wall",
                 dimensions: { width: 4, height: 8, depth: 0.1 },
                 dimensionsForExtensions: { width: 4, height: 25, depth: 2, lookDirection: new Vector3(0, -1, 0) },
-                surfaceForEffects: true
+                surfaceForEffects: true,
+                screenSpaceRotation: new Quaternion().setFromAxisAngle(
+                    new Vector3(1, 0, 0),
+                    Math.PI / 2
+                )
             },
             "ground": {
                 properties: [],
@@ -560,6 +564,10 @@ export const sportTrees = {
                         mesh: "Table",
                         dimensions: { width: tableDimensions.depth, height: tableDimensions.height, depth: tableDimensions.width, modelOffset: new Vector3(0, -tableDimensions.altitude + tableDimensions.height + .015, 0) },
                         dimensionsForExtensions: { width: tableDimensions.depth, height: 4, depth: tableDimensions.width },
+                        screenSpaceRotation: new Quaternion().setFromAxisAngle(
+                            new Vector3(1, 0, 0),
+                            Math.PI / 2
+                        )
                         // surfaceForEffects: true
                     }
                 }

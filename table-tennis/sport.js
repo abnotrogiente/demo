@@ -584,6 +584,7 @@ class Sport {
 
         try {
             if (shape === "Proxy") {
+                extension.userData.params.screenSpaceRotation = actor.userData.params.screenSpaceRotation;
                 extension.userData.actorFromProxyExtension = actor;
                 if (dimensionsForExtensions.lookDirection) extension.userData.lookDirection = dimensionsForExtensions.lookDirection;
                 if (actor.userData.params?.surfaceForEffects) this.#addSurfaceForEffects(extension, dimensions);
@@ -988,6 +989,8 @@ class Sport {
             actor.matrixAutoUpdate = true;
             actor.position.set(0, 0, 0);
             actor.quaternion.set(0, 0, 0, 1);
+            const screenSpaceRotation = actor.userData.params.screenSpaceRotation;
+            if (screenSpaceRotation) actor.quaternion.copy(screenSpaceRotation);
             actor.updateMatrix();
             const bounds = new Box3().setFromObject(actor);
             const size = bounds.isEmpty() ? new Vector3() : bounds.getSize(new Vector3());
