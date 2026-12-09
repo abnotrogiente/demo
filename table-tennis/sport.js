@@ -552,6 +552,8 @@ class Sport {
     }
 
     createExtension(actor, shape, options = {}) {
+        console.log("actor : " + actor.name);
+        console.log("params : " + JSON.stringify(actor.userData.params));
         const { dimensions, dimensionsForExtensions } = this.#extensionDimensions(actor);
         const preview = options.preview;
         if (preview) {
@@ -575,7 +577,7 @@ class Sport {
         if (shape === "Plane Extrusion") extension.userData.planePreset = options.plane ?? 4;
         extension.userData.dimensions = dimensionsForExtensions;
         if (!preview) extension.position.add(actor.getWorldPosition(new Vector3()));
-        this.#addActor(extension, extension.name, preview ? { keepMaterial: true } : undefined);
+        this.#addActor(extension, extension.name, preview ? { keepMaterial: true } : {});
         const extensions = this.extensionsFromActor.get(actor) || [];
         extensions.push(extension);
         this.extensionsFromActor.set(actor, extensions);
