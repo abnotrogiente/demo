@@ -5,9 +5,15 @@ import { BounceModes, MetaDataModes, ReferentsCharacteristics, score, SportActor
 import { addKeyPressCallback } from "./key-config";
 import { sport, SportActorCharacteristic } from "./sport";
 import { cameraCalibrationGenerator } from "./camera-pose-generation";
+import { setPreset } from "./scenePreset";
 
 export function setShortcuts() {
     const findActor = name => config.scene.getObjectByName(name) || sport.screenSpace.scene.getObjectByName(name);
+
+    //SET PRESET
+    addKeyPressCallback("p", () => {
+        setPreset();
+    })
 
     //SHOW TRACKING CAMERAS
     addKeyPressCallback("c", () => {
@@ -23,7 +29,7 @@ export function setShortcuts() {
     });
 
     //TABLE SHOW PROXY
-    addKeyPressCallback("p", () => {
+    addKeyPressCallback("P", () => {
         const tableProxy = findActor("Proxy Plane");
         sport.display(tableProxy, !sport.isDisplayed(tableProxy));
         if (!sport.hasCharacteristic(tableProxy, ReferentsCharacteristics.ALWAYS_VISIBLE)) sport.setCharacteristic(tableProxy, ReferentsCharacteristics.ALWAYS_VISIBLE, true);
