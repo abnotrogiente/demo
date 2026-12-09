@@ -73,7 +73,7 @@ export function createExtendedReferent(actor, shape, dimensionsForExtensions, di
         }
         case "Proxy": {
             let proxy;
-            if (actor.isSkinnedMesh) {
+            if (actor.isSkinnedMesh || actor.userData.params.inSkinnedMesh) {
                 if (!actor.parent) throw new Error(`Cannot create a skinned proxy for ${actor.name} without a parent.`);
                 proxy = new Mesh();
                 proxy.position.set(1, 1, 1);

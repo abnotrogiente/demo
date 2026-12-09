@@ -549,6 +549,7 @@ export const sportTrees = {
                 label: "Fan Zhendong",
                 hitbox: { width: 1, height: 2, depth: 1, delta: new Vector3(0, 1, 0) },
                 useBoundingBox: true,
+                inSkinnedMesh: true,
                 // keepName: true,
                 keepMaterial: true,
                 dimensions: { radius: 1 },
