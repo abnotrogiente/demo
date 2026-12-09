@@ -779,6 +779,7 @@ class Sport {
         if (screenSpace) this.screenSpace.updateActorSize(extension);
         this.setCharacteristic(extension, ReferentsCharacteristics.FACE_CULLING, pose.material.side);
         this.setCharacteristic(extension, ReferentsCharacteristics.CAMERA_FACING, preset.cameraFacing ?? EnableModes.DISABLED);
+        this.setCharacteristic(extension, ReferentsCharacteristics.ALWAYS_VISIBLE, preset.alwaysVisible ?? EnableModes.DISABLED);
         pose.material.dispose();
         extension.userData.planePreset = preset.plane;
     }
