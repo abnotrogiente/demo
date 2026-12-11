@@ -46,7 +46,7 @@ class Config {
             numSteps: 2, fov: 45,
             visualizations: {
                 enabled: true, showFlags: false, showWR: false, showSpeed: false, showDivingDistance: true,
-                showFinishTimes: false, showStreaks: false,
+                showFinishTimes: false, showStreaks: false, showBubbles: false,
                 customWaterPerturbation: "none",
                 waterColorParameter: "none", customParametersList: customParametersList, customParametersDict: customParametersDict,
                 PARAMETER_NONE: "none", PARAMETER_CYCLES: "cycle frequency", PARAMETER_SPEED: "speed", PARAMETER_ACCELERATION: "acceleration",
@@ -74,6 +74,8 @@ class Config {
                 customWater: { ranges: defaultDataRanges() },
                 waterColor: { ranges: { ...defaultDataRanges(), "speed": { min: 5, max: 8 } } },
                 numbers: { scale: 1, color: "#33ff66" },
+                // rate: bubbles/s per swimmer at the bottom of the pool; sizes (point diameter) go from sizeMin at the surface to sizeMax at the bottom
+                bubbles: { rate: 25, sizeMin: .02, sizeMax: .06, riseSpeed: .35, lifetime: 4, minDepth: .2 },
                 divingDistance: {
                     amplitude: .05, speed: 1., spatialAttenuation: .65, temporalAttenuation: 5.,
                     lineWidth: .2, minColor: "#2393cd", maxColor: "#f1abc9",

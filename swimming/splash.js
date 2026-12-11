@@ -17,6 +17,7 @@ const vertexShaderSource = /*glsl*/ `#version 300 es
     uniform mat4 projection;
     uniform bool showStreaks;
     uniform bool showSplashes;
+    uniform bool showBubbles;
 
 
     void main() {
@@ -27,7 +28,11 @@ const vertexShaderSource = /*glsl*/ `#version 300 es
 
         // if (isFixed > 0.) gl_PointSize = 500. / -posInView.z;
 
-        if (isFixed > 0. && !showStreaks) gl_PointSize = 0.;
+        // isFixed: 0 splash, 1 streak, 2 bubble
+        if (isFixed > 1.5) {
+            if (!showBubbles) gl_PointSize = 0.;
+        }
+        else if (isFixed > 0. && !showStreaks) gl_PointSize = 0.;
         if (isFixed == 0. && !showSplashes) gl_PointSize = 0.;
 
         vLife = life;
@@ -63,6 +68,17 @@ const fragmentShaderSource = /*glsl*/ `#version 300 es
 
         float d = length(uv);
 
+        if (vFixed > 1.5) {
+            // Bubble: translucent disc, bright rim and specular highlight, fading out at the end of its life
+            float disc = 1. - smoothstep(.44, .5, d);
+            float rim = smoothstep(.3, .46, d) * disc;
+            float highlight = 1. - smoothstep(0., .1, length(uv - vec2(-.15, -.15)));
+            float bubbleAlpha = (.1 * disc + .6 * rim + .8 * highlight) * smoothstep(0., .2, vLife);
+            bubbleAlpha /= 1. - altitude * .5;
+            fragColor = vec4(mix(col, vec3(1.), highlight), bubbleAlpha);
+            return;
+        }
+
         // soft circle
         float alpha = smoothstep(0.5, 0.0, d);
 
@@ -87,7 +103,7 @@ const GRAVITY = -9.8;
 const DAMPING = .01;
 
 class Particle {
-    constructor(pos, vel, fixed, color, { shrinking = 1, size = null }) {
+    constructor(pos, vel, fixed, color, { shrinking = 1, size = null, bubbleLifetime = null }) {
         this.pos = pos;   // vec2 or vec3
         this.vel = vel;
         this.fixed = fixed;
@@ -95,9 +111,33 @@ class Particle {
         this.life = 1.0;
         this.size = size ? size : Math.random() * 0.05 + 0.02;
         this.shrinking = shrinking
+        this.bubbleLifetime = bubbleLifetime; // seconds, only set for bubbles
+        this.age = 0;
+        this.phase = Math.random() * 2 * Math.PI;
+    }
+
+    get isBubble() {
+        return this.bubbleLifetime !== null;
+    }
+
+    updateBubble(dt) {
+        this.age += dt;
+        this.life -= dt / this.bubbleLifetime;
+        // Horizontal drift fades out while the bubble wobbles as it rises
+        this.vel.x *= 1. - Math.min(1, 2 * dt);
+        this.vel.z *= 1. - Math.min(1, 2 * dt);
+        this.pos = this.pos.add(this.vel.multiply(dt));
+        this.pos.x += Math.sin(this.age * 7 + this.phase) * 0.03 * dt;
+        this.pos.z += Math.cos(this.age * 6 + this.phase) * 0.03 * dt;
+        // Bubbles pop when they reach the surface
+        if (this.pos.y >= 0.) this.life = 0.;
     }
 
     update(dt) {
+        if (this.isBubble) {
+            this.updateBubble(dt);
+            return;
+        }
 
         if (this.fixed) {
             this.life -= dt * .15 * this.shrinking;
@@ -181,6 +221,10 @@ class SplashParticles {
         // console.log("spawn splash : " + this.particles.length);
     }
 
+    spawnBubble(pos, vel, size, lifetime) {
+        this.particles.push(new Particle(pos, vel, false, new GL.Vector(.8, .95, 1.), { size, bubbleLifetime: lifetime }));
+    }
+
     update(dt) {
         this.particles.forEach((particle, idx) => {
             particle.update(dt);
@@ -230,7 +274,7 @@ class SplashParticles {
         this.program = this.buildProgram(vertexShaderSource, fragmentShaderSource);
     }
 
-    draw({ showStreaks = true, showSplashes = true }) {
+    draw({ showStreaks = true, showSplashes = true, showBubbles = true }) {
         const gl = this.gl;
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -240,7 +284,7 @@ class SplashParticles {
         const data = [];
         this.particles.forEach(particle => {
             const pos = particle.pos;
-            data.push(pos.x, pos.y, pos.z, particle.life, particle.size, particle.color.x, particle.color.y, particle.color.z, particle.fixed);
+            data.push(pos.x, pos.y, pos.z, particle.life, particle.size, particle.color.x, particle.color.y, particle.color.z, particle.isBubble ? 2 : particle.fixed);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
@@ -262,6 +306,9 @@ class SplashParticles {
 
         const showSplashesLocation = gl.getUniformLocation(this.program, "showSplashes");
         gl.uniform1i(showSplashesLocation, showSplashes);
+
+        const showBubblesLocation = gl.getUniformLocation(this.program, "showBubbles");
+        gl.uniform1i(showBubblesLocation, showBubbles);
 
         const posLocation = gl.getAttribLocation(this.program, "pos");
 

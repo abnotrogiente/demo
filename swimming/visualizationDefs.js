@@ -93,6 +93,7 @@ export function createVisualizationDefs(params) {
     const diving = settings.divingDistance;
     const shadow = vis.shadow;
     const streaks = settings.streaks;
+    const bubbles = settings.bubbles;
 
     return [
         {
@@ -114,6 +115,19 @@ export function createVisualizationDefs(params) {
                     color("Min speed color", streaks, "minColor"),
                     color("Max speed color", streaks, "maxColor"),
                     number("Attenuation (fade speed)", streaks, "attenuation", .01, 2)
+                ]
+            }]
+        },
+        {
+            id: "bubbles", label: "Bubbles", ...flag(vis, "showBubbles"),
+            sections: [{
+                controls: [
+                    number("Rate at max depth (/s)", bubbles, "rate", 0, 200, 1),
+                    number("Size at surface", bubbles, "sizeMin", .005, .2, .001),
+                    number("Size at max depth", bubbles, "sizeMax", .005, .2, .001),
+                    number("Rise speed", bubbles, "riseSpeed", .05, 2),
+                    number("Lifetime (s)", bubbles, "lifetime", .5, 20, .1),
+                    number("Min swimmer depth", bubbles, "minDepth", 0, 2)
                 ]
             }]
         },

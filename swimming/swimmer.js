@@ -106,6 +106,7 @@ class Swimmer {
         this.cycleFrequency = 0.; // cycles/min
         this.speed = 0.;
         this.acceleration = 0.;
+        this.bubbleBudget = 0.;
     }
 
     async parseData(source) {
@@ -384,6 +385,28 @@ class Swimmer {
         this.speed = speed;
     }
 
+    spawnBubbles(dt) {
+        if (!config.params.visualizations.showBubbles || !this.isSwimming || dt <= 0) return;
+        const bubbles = config.params.visualizationSettings.bubbles;
+        const depth = -this.body.center.y;
+        if (depth < bubbles.minDepth) return;
+        // Deeper swimmers release more and bigger bubbles
+        const depthRatio = Math.min(1, depth / config.params.simulation.poolSize.y);
+        this.bubbleBudget += bubbles.rate * depthRatio * dt;
+        const count = Math.floor(this.bubbleBudget);
+        this.bubbleBudget -= count;
+        const radius = this.body.radius;
+        for (let i = 0; i < count; i++) {
+            const size = (bubbles.sizeMin + (bubbles.sizeMax - bubbles.sizeMin) * depthRatio) * (.6 + .8 * Math.random());
+            const pos = this.body.center.add(new GL.Vector((Math.random() - .5) * radius, (Math.random() - .5) * radius, (Math.random() - .5) * radius));
+            // Bigger bubbles rise faster and keep a part of the swimmer's momentum
+            const rise = bubbles.riseSpeed * (.7 + .6 * size / Math.max(bubbles.sizeMax, 1e-3));
+            const vel = this.body.velocity.multiply(.2);
+            vel.y = rise;
+            config.splashParticles.spawnBubble(pos, vel, size, bubbles.lifetime);
+        }
+    }
+
     update(dt) {
         const raceTime = config.getRaceTime();
         if (!Swimmer.raceHasStarted && this.data) {
@@ -426,6 +449,7 @@ class Swimmer {
         }
 
         this.updateKinematics(dt);
+        this.spawnBubbles(dt);
 
 
         if (this.body.center.z > -config.params.simulation.poolSize.z / 2 + 20) return;

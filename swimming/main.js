@@ -768,10 +768,10 @@ window.onload = function () {
     renderer.renderSpheres(config.water);
     // Swimmer.attributes.draw();
     gl.disable(gl.DEPTH_TEST);
-    const particlesOption = {};
+    const particlesOption = { showBubbles: config.params.visualizations.showBubbles };
     // if (config.isSceneSynchronizedSwimming()) particlesOption.showStreaks = false;
     if (!config.classicalOverlayEnabled &&
-      (config.params.visualizations.showStreaks || config.params.simulation.splashes.enabled)) config.splashParticles.draw(particlesOption);
+      (config.params.visualizations.showStreaks || config.params.simulation.splashes.enabled || config.params.visualizations.showBubbles)) config.splashParticles.draw(particlesOption);
     config.renderVideo();
     if (config.drawingFrameBuffer !== null) drawChronoPhotography();
 
