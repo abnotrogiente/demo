@@ -16,6 +16,7 @@ import { Swimmer } from './swimmer.js';
 import { MAX_SPARKS } from './video.js';
 import { createGUI } from './gui.js';
 import { createEventEditor } from './eventEditor.js';
+import { createVisualizationsPanel } from './visualizationsPanel.js';
 import { Calibration } from './calibration.js';
 import { Water } from './water.js';
 import { drawChronoPhotography } from './chronophotography.js';
@@ -180,6 +181,7 @@ window.onload = function () {
   // });
 
   createGUI(gl, reset);
+  createVisualizationsPanel();
   config._reset = reset;
   // render the event timeline/editor once configuration has been loaded
   // config.parseConfigFile is asynchronous; give it a small delay or hook
@@ -468,8 +470,8 @@ window.onload = function () {
   }
 
   function isEditorElement(element) {
-    // return true if the node is inside the event-editor panel
-    return element && (element.id === 'event-editor' || (element.parentNode && isEditorElement(element.parentNode)));
+    // return true if the node is inside the event-editor panel or the visualizations toolbar
+    return !!(element && element.closest && element.closest('#event-editor, #vis-toolbar'));
   }
 
   function zoom(delta) {

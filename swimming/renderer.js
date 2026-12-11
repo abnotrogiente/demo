@@ -12,7 +12,8 @@ import { Water } from './water.js';
 import { swimmersHelperFunctions } from './swimmersHelperFunctions.js';
 import { textHelperFunctions } from './renderText.js';
 import { config } from './params.js';
-import { FLAG_DELTA_Z, FLAG_DELTA_Z_STATIC } from './swimmersConstants.js';
+import { FLAG_DELTA_Z_STATIC } from './swimmersConstants.js';
+import { getOverlayUniforms, getWaveUniforms } from './visualizationUniforms.js';
 
 var helperFunctions = `
   const float IOR_AIR = 1.0;
@@ -214,6 +215,20 @@ function Renderer(gl, water, flagCenter, flagSize) {
       uniform float seed;
 
       uniform float waterColorParameter;
+      uniform float waterColorMin;
+      uniform float waterColorMax;
+
+      uniform float flagDeltaZ;
+      uniform vec3 goldColor;
+      uniform vec3 silverColor;
+      uniform vec3 bronzeColor;
+      uniform float wrLineWidth;
+      uniform vec3 wrLineColor;
+      uniform float numbersScale;
+      uniform vec3 numbersColor;
+      uniform vec3 rippleMinColor;
+      uniform vec3 rippleMaxColor;
+      uniform vec3 shadowCircleColor;
 
       `+ parametersstr + `
       
@@ -238,15 +253,15 @@ function Renderer(gl, water, flagCenter, flagSize) {
       // #define BLUE    vec3(.2,.8, 1)
       #define RAINBOW abs(cos(uv.x + vec3(5,6,1)))
 
-      #define GOLD    vec3(1., 1., 0.)
-      #define SILVER  vec3(.8, .8, .8)
-      #define BRONZE  vec3(.75, .54, .44)
+      #define GOLD    goldColor
+      #define SILVER  silverColor
+      #define BRONZE  bronzeColor
 
-      #define PINK (vec3(241., 171., 201.) / 255.)
-      #define BLUE (vec3(35., 147., 205.) / 255.)
-      #define YELLOW (vec3(217., 196., 122.) / 255.)
-
-      const vec3[] colorRankDict = vec3[](GOLD, SILVER, BRONZE); 
+      vec3 getRankColor(int rank) {
+        if (rank == 0) return GOLD;
+        if (rank == 1) return SILVER;
+        return BRONZE;
+      }
       
       
       ` + swimmersHelperFunctions + textHelperFunctions + /*glsl*/`
@@ -295,7 +310,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
 
 
       void drawWorldRecordLine(in vec2 position, inout vec3 color) {
-        if (abs(position.y + poolSize.z / 2. - wr) < .05) color = YELLOW; 
+        if (abs(position.y + poolSize.z / 2. - wr) < wrLineWidth / 2.) color = wrLineColor; 
       }
 
       void maximiseColor(out vec3 c) {
@@ -309,7 +324,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
         float blending = divingWave.y;
 
         float intensity = divingWave.w;
-        vec3 rippleColor = intensity * PINK + (1. - intensity) * BLUE;
+        vec3 rippleColor = intensity * rippleMaxColor + (1. - intensity) * rippleMinColor;
         maximiseColor(rippleColor);
 
         if (toDraw) {
@@ -338,7 +353,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
       void drawFlags(in vec2 position, in vec2 swimmerPos, in float swimmerAltitude, in float nationality, bool rightSide, inout vec3 color) {
         float swimmer_x = swimmerPos.x;
         float swimmer_z = swimmerPos.y;
-        float dz = rightSide ? -`+ FLAG_DELTA_Z + ` : ` + FLAG_DELTA_Z +/*glsl */`;
+        float dz = rightSide ? -flagDeltaZ : flagDeltaZ;
         float staticFlag_z = flagSize.y / 2. - poolSize.z / 2.  +`+ FLAG_DELTA_Z_STATIC +/*glsl*/`;
         float flag_z = swimmerAltitude <= 0. ? max(staticFlag_z, swimmer_z + dz) : staticFlag_z;
         vec2 flagCenterNew = vec2(swimmer_x, flag_z);
@@ -388,7 +403,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
       void drawNumbers(in vec2 position, in vec2 swimmerPosition, in int index, in bool rightSide, inout vec3 color) {
         float speed = getSwimmerSpeed(index);
         float finishTime = getSwimmerFinishTime(index);
-        float visSize = flagSize.x / 2.;
+        float visSize = flagSize.x / 2. * numbersScale;
         float delta = bool(showFlags)? 5. : 2.;
         float dz = rightSide? delta : -delta - 9. * visSize * .75 ;
         vec2 visPosition = swimmerPosition - position - vec2(0., dz);
@@ -396,12 +411,12 @@ function Renderer(gl, water, flagCenter, flagSize) {
         
 
         if (showSpeed) {
-          vec3 visColor = GREEN/.4 * printSpeed(visCoord, abs(speed), 2);
-          if (max(visColor.r, max(visColor.g, visColor.b)) > .3) color = visColor;
+          float text = printSpeed(visCoord, abs(speed), 2);
+          if (text > .12) color = numbersColor / .4 * text;
         }
         if (showFinishTimes && finishTime > .1) {
-          vec3 visColor = GREEN/.4 * printTime(visCoord, finishTime, 2);
-          if (max(visColor.r, max(visColor.g, visColor.b)) > .3) color = visColor;
+          float text = printTime(visCoord, finishTime, 2);
+          if (text > .12) color = numbersColor / .4 * text;
         }
       }
 
@@ -450,7 +465,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
         if(cornerView) altitudeAttenuation = 1.;
         distSq = dot(diff, diff);
         float intensity = max(0.,1.-abs((shadowCircleRadius - distSq)/shadowCircleStroke)) * altitudeAttenuation;
-        color = intensity * YELLOW + (1. - intensity) * color;
+        color = intensity * shadowCircleColor + (1. - intensity) * color;
       }
 
       void drawLine(in vec2 projectedPosition, in vec2 swimmerPosition, in int swimmerRank, in vec3 lineColor, inout vec3 color) {
@@ -475,7 +490,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
         float colorAttenuation = .7;
         if (linesMode == LINES_MODE_PER_SWIMMER) {
           vec3 lineColor = vec3(1., 0., 0.) * colorAttenuation;
-          if (swimmerRank <= 2) lineColor = colorRankDict[swimmerRank] * colorAttenuation;
+          if (swimmerRank <= 2) lineColor = getRankColor(swimmerRank) * colorAttenuation;
           drawLine(projectedPosition, swimmerPosition, swimmerRank, lineColor, color);
 
         }
@@ -512,15 +527,14 @@ function Renderer(gl, water, flagCenter, flagSize) {
         
       }
 
-      float getColorValue(float speed) {
-      float res;
-        if (int(waterColorParameter) == PARAMETER_SPEED) {
-          float minSpeed = 5.;
-          float maxSpeed = 8.;
-          res = (abs(speed) - minSpeed) / (maxSpeed - minSpeed);
-          res = min(max(res, 0.), 1.);
-          } 
-          return res;
+      float getColorValue(int swimmerIndex) {
+        float value = 0.;
+        int parameter = int(waterColorParameter);
+        if (parameter == PARAMETER_SPEED) value = abs(getSwimmerSpeed(swimmerIndex));
+        else if (parameter == PARAMETER_CYCLES) value = getSwimmerCycleFrequency(swimmerIndex);
+        else if (parameter == PARAMETER_ACCELERATION) value = getSwimmerAcceleration(swimmerIndex);
+        else return 0.;
+        return clamp((value - waterColorMin) / max(waterColorMax - waterColorMin, 1e-3), 0., 1.);
       }
 
       void drawVisualizations(in vec2 position, inout vec3 color) {
@@ -558,7 +572,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
           
           drawFlags(position, swimmerPos, swimmerAltitude, getSwimmerNationality(i), rightSide, color);
           if (showSpeed || showFinishTimes) drawNumbers(position, swimmerPos, i, rightSide, color);
-          colorWater(projectedPosition, swimmerPos, getColorValue(speed), color);
+          colorWater(projectedPosition, swimmerPos, getColorValue(i), color);
         }
       }
 
@@ -644,7 +658,8 @@ function Renderer(gl, water, flagCenter, flagSize) {
         else if (int(rendering) == RENDERING_TOON) color = toonRendering(normal, ray);
         
         vec3 colorBefore = color;
-        if (bool(showOverlayPlane) || bool(showFlags) || showWR || int(medalsModeAfterFinish) != MEDALS_NONE || int(medalsModeBeforeFinish) != MEDALS_NONE || showSpeed || showDivingDistance) drawVisualizations(origin.xz, color);
+        if (bool(showOverlayPlane) || bool(showFlags) || showWR || int(medalsModeAfterFinish) != MEDALS_NONE || int(medalsModeBeforeFinish) != MEDALS_NONE || showSpeed || showFinishTimes || showDivingDistance
+          || shadowEnabled || int(showSwimmersLines) != LINES_NONE || int(waterColorParameter) != PARAMETER_NONE) drawVisualizations(origin.xz, color);
         float alpha = 1.;
         if (length(color - colorBefore) >= .04) {
           alpha = 0.;
@@ -910,6 +925,8 @@ Renderer.prototype.renderWater = function (water, sky, shadowParams) {
       rendering: config.params.visualizations.renderingDict[config.params.visualizations.rendering].value,
       heightLimit: config.params.simulation.heightLimit,
       waterColorParameter: config.params.visualizations.customParametersDict[config.params.visualizations.waterColorParameter].value,
+      ...getWaveUniforms(),
+      ...getOverlayUniforms(),
       classicalOverlayEnabled: config.classicalOverlayEnabled,
       showOverlayPlane: config.showOverlayPlane ? config.showOverlayPlane : 0
     }).draw(water.plane);

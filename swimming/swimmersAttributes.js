@@ -240,6 +240,10 @@ class SwimmersAttributes {
         this.swimmersAttributes[this.numVecAttributes * 4 * index + 9] = swimmer.breakoutTime;
         this.swimmersAttributes[this.numVecAttributes * 4 * index + 10] = swimmer.finishTime;
         this.swimmersAttributes[this.numVecAttributes * 4 * index + 11] = swimmer.waterDamping;
+
+        //Fourth row of attributes
+        this.swimmersAttributes[this.numVecAttributes * 4 * index + 12] = swimmer.cycleFrequency;
+        this.swimmersAttributes[this.numVecAttributes * 4 * index + 13] = swimmer.acceleration;
     }
 
     update() {
@@ -440,7 +444,7 @@ class SwimmersAttributes {
         const normalize = false;
 
         const sizeof_float = 4;
-        const stride = 12 * sizeof_float;
+        const stride = this.numVecAttributes * 4 * sizeof_float;
         let offset = 0;
 
         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.vboPoints);

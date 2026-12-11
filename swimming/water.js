@@ -12,7 +12,8 @@ import { Swimmer } from './swimmer.js';
 import { swimmersHelperFunctions } from './swimmersHelperFunctions.js';
 import { config } from './params.js';
 import { Foam } from './foam.js';
-import { FLAG_DELTA_Z, FLAG_DELTA_Z_STATIC } from './swimmersConstants.js';
+import { FLAG_DELTA_Z_STATIC } from './swimmersConstants.js';
+import { getWaveUniforms } from './visualizationUniforms.js';
 
 const vertexShader = `
     out vec2 coord;
@@ -431,7 +432,8 @@ Water.prototype.addOrRemoveVisualizationWaves = function (add) {
       amplitude: config.params.quiver.amplitude,
       omega0: config.params.quiver.omega,
       waveLength0: config.params.quiver.waveLength,
-      quiverIsActive: config.params.quiver.alwaysActive
+      quiverIsActive: config.params.quiver.alwaysActive,
+      ...getWaveUniforms()
     }).draw(this_.plane);
   });
   this.textureB.swapWith(this.textureA);
@@ -646,7 +648,7 @@ Water.prototype.updateAreaConservationOptimized = function () {
   const dz_proj_sq = dz_proj * dz_proj;
   const swimmerCenter = config.swimmers[0].body.center;
   let flagCenter = new GL.Vector(swimmerCenter.x, swimmerCenter.z);
-  flagCenter.y -= FLAG_DELTA_Z;
+  flagCenter.y -= config.params.flags.distance;
   const staticFlag_z = flagSize.y / 2. - config.params.simulation.poolSize.z / 2. + FLAG_DELTA_Z_STATIC;
   flagCenter.y = Math.max(flagCenter.y, staticFlag_z);
   const d_index = Math.max(flagSize.x / dx_proj, flagSize.y / dz_proj) / 2;
@@ -713,7 +715,7 @@ Water.prototype.test2 = function () {
   const dx_proj_sq = dx_proj * dx_proj;
   const dz_proj_sq = dz_proj * dz_proj;
   const flagCenter = config.swimmers[0].body.center.clone();
-  flagCenter.z -= FLAG_DELTA_Z;
+  flagCenter.z -= config.params.flags.distance;
   const flagSize = config.params.flags.flagSize;
   const d_index = Math.max(flagSize.x / dx_proj, flagSize.y / dz_proj) / 2;
   const poolDimension = new GL.Vector(config.params.simulation.poolSize.x, config.params.simulation.poolSize.z);

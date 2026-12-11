@@ -10,6 +10,21 @@ const swimmersHelperFunctions = `
     uniform float swimmersNumber;
     uniform float time;
 
+    // World record wave
+    uniform float wrWaveHeight;
+    uniform float wrWaveWidth;
+
+    // Diving and breakout ripples
+    uniform float rippleAmplitude;
+    uniform float rippleSpeed;
+    uniform float rippleSpatialAttenuation;
+    uniform float rippleTemporalAttenuation;
+    uniform float rippleLineWidth;
+    uniform float divingDistMin;
+    uniform float divingDistRange;
+    uniform float breakoutDistMin;
+    uniform float breakoutDistRange;
+
     vec2 getSwimmerPosition(int i) {
         float i_float = float(i);
         vec2 pixel = vec2(0., i_float);
@@ -73,6 +88,20 @@ const swimmersHelperFunctions = `
         return attributes.a;
     }
 
+    float getSwimmerCycleFrequency(int i ) {
+        float i_float = float(i);
+        vec2 pixel = vec2(3., i_float);
+        vec4 attributes = texture(swimmersAttributesTexture, (pixel + .5) / TEXTURE_SIZE);
+        return attributes.r;
+    }
+
+    float getSwimmerAcceleration(int i ) {
+        float i_float = float(i);
+        vec2 pixel = vec2(3., i_float);
+        vec4 attributes = texture(swimmersAttributesTexture, (pixel + .5) / TEXTURE_SIZE);
+        return attributes.g;
+    }
+
 
     float gaussian(float x, float mean, float std) {
         return exp(-(x - mean) * (x - mean) / (2. * std * std)) / (std * sqrt_2_PI);
@@ -80,21 +109,17 @@ const swimmersHelperFunctions = `
 
     float getRecordWave(vec2 coord) {
         float z = poolSize.z * coord.y;
-        if (true || abs(z - wr) < 1.) {
-            float amplitude = .2;
-            float g = amplitude * gaussian(z, wr, .25);
-            float w = exp(g - amplitude) - exp(-amplitude);
-            return w;
-        }
-        return 0.;
+        // 1.5958 = 1 / (.25 * sqrt(2 * PI)): peak of the original gaussian profile, now independent from the width
+        float g = wrWaveHeight * 1.5958 * exp(-(z - wr) * (z - wr) / (2. * wrWaveWidth * wrWaveWidth));
+        return exp(g - wrWaveHeight) - exp(-wrWaveHeight);
     }
 
     void ripples(in vec2 coord, in vec2 eventPosition, in float eventTime, float intensity, out vec4 res) {
         float timeSinceDiving = time - eventTime;
-        const float rippleSpeed = .5;
         const float maxTime = 10.;
         const float lambda = 2. * PI / 0.6;
-        float frequency = 2.;
+        // Both the wave front and the crests travel proportionally to rippleSpeed
+        float frequency = 2. * rippleSpeed;
         float omega = 2. * PI * frequency;
         vec2 center = eventPosition;
         vec2 pos = (coord - .5) * poolSize.xz;
@@ -102,18 +127,15 @@ const swimmersHelperFunctions = `
         float d = sqrt(dot(diff, diff));
         d*=2.;
         
-        float r_max_max = 0.65;
-        
-        float r_max = max(0.3, intensity * r_max_max);
+        float r_max = max(0.3, intensity * rippleSpatialAttenuation);
         float attenuationDist = r_max;
         
-        float duration = 1.5;
-        duration = 5.;
+        float duration = rippleTemporalAttenuation;
         float c =  cos(lambda * d - omega * timeSinceDiving);
         float attenuation = exp(-d / attenuationDist - timeSinceDiving / duration);
         bool condition = timeSinceDiving > d / frequency;
-        if (condition) res.x += .05 * attenuation * c;
-        if (c > 0.8 && condition) {
+        if (condition) res.x += rippleAmplitude * attenuation * c;
+        if (c > 1. - rippleLineWidth && condition) {
             res.y = max(res.y, min(1., 15.*attenuation));
             res.z = 1.;
             res.w = intensity;
@@ -127,8 +149,6 @@ const swimmersHelperFunctions = `
 
         vec2 divingLocation = vec2(swimmer_x, divingDistance - poolSize.z / 2.);
 
-        float divingDistRange = .7;
-        float divingDistMin = 3.3;
         float intensity = (divingDistance - divingDistMin) / divingDistRange;
         
         ripples(coord, divingLocation, divingTime, intensity, res);
@@ -141,8 +161,6 @@ const swimmersHelperFunctions = `
 
         vec2 breakoutLocation = vec2(swimmer_x, breakoutDistance - poolSize.z / 2.);
 
-        float breakoutDistRange = 1.3;
-        float breakoutDistMin = 10.7;
         float intensity = (breakoutDistance - breakoutDistMin) / breakoutDistRange;
         
         ripples(coord, breakoutLocation, breakoutTime, intensity, res);

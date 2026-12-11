@@ -1,5 +1,6 @@
 import GL from './lightgl.js';
 import { config } from './params.js';
+import { hexToRgb } from './visualizationUniforms.js';
 
 const GRAVITY = new GL.Vector(0, -4, 0);
 
@@ -36,17 +37,15 @@ class Sphere {
         if (config.isSceneSynchronizedSwimming()) splashPos = this.center.clone();
         splashPos.y = .15;
         if (!config.isSceneSynchronizedSwimming() && config.params.simulation.splashes.enabled && this.center.x < 100 && Math.abs(this.center.y) <= this.radius) config.splashParticles.spawnSplash(splashPos, phi, Math.sqrt(v_sq), config.params.simulation.splashes.strengthThreshold, {});
-        let streakColor = (this.velocity.length() - 1.6) / 0.9;
-        const particleOptions = { fixed: true };
-        if (config.isSceneSynchronizedSwimming()) {
-            particleOptions.shrinking = 0.02;
+        const streaks = config.params.visualizationSettings.streaks;
+        const streakColor = Math.max(0., Math.min(1., (this.velocity.length() - streaks.minSpeed) / Math.max(streaks.maxSpeed - streaks.minSpeed, 1e-6)));
+        const particleOptions = { fixed: true, shrinking: streaks.attenuation };
+        if (!config.isSceneSynchronizedSwimming()) {
+            const minColor = hexToRgb(streaks.minColor);
+            const maxColor = hexToRgb(streaks.maxColor);
+            const col = minColor.map((c, i) => c + (maxColor[i] - c) * streakColor);
+            particleOptions.color = new GL.Vector(...col);
         }
-        else {
-            const col = new GL.Vector(streakColor, 0., 1. - streakColor);
-            col.multiply(1. / col.max());
-            particleOptions.color = col;
-        }
-        particleOptions.shrinking = 0.2;
         if (config.params.visualizations.showStreaks && this.showStreak && this.velocity.length() > 0.01) config.splashParticles.spawnSplash(this.center, 0., streakColor, 0, particleOptions);
     }
 

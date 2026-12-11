@@ -6,6 +6,8 @@ import { Water } from "./water";
 import { Video } from "./video";
 import { SplashParticles } from "./splash";
 import { Sphere } from "./sphere";
+import { FLAG_DELTA_Z } from "./swimmersConstants";
+import { createVisualizationDefs } from "./visualizationDefs";
 
 function listToDict(L) {
     const dict = {};
@@ -26,6 +28,11 @@ const customParametersDict = {
     "speed": { value: 2, name: "PARAMETER_SPEED" },
     "acceleration": { value: 3, name: "PARAMETER_ACCELERATION" }
 };
+const defaultDataRanges = () => ({
+    "cycle frequency": { min: 50, max: 80 },
+    "speed": { min: 1.6, max: 2.5 },
+    "acceleration": { min: 0, max: 2 }
+});
 const renderingList = ["realistic", "height field", "lambert", "toon"];
 const renderingDict = {
     "realistic": { value: 0, name: "RENDERING_REALISTIC" },
@@ -55,8 +62,23 @@ class Config {
                 rendering: "realistic", renderingList: renderingList, renderingDict: renderingDict,
                 transitionBeginTime: null,
 
-                shadow: { enabled: true, shadowRadius: .5, shadowPower: .5, showCircle: true, circleRadius: .6, circleStroke: .15 },
+                shadow: { enabled: true, shadowRadius: .5, shadowPower: .5, showCircle: true, circleRadius: .6, circleStroke: .15, circleColor: "#d9c47a" },
                 sparks: { enabled: false, glow: 5., glowOffset: .5, lengthFactor: 1., stroke: .01, num: 40, sizeFactor: 50, fov: Math.PI / 4 }
+            },
+            // Appearance of the visualizations. Kept apart from `visualizations`, whose toggles are driven (and reset) by the events.
+            // Colors are hex strings, see hexToRgb in visualizationUniforms.js.
+            visualizationSettings: {
+                medalColors: { gold: "#ffff00", silver: "#cccccc", bronze: "#bf8a70" },
+                streaks: { minSpeed: 1.6, maxSpeed: 2.5, minColor: "#0000ff", maxColor: "#ff0000", attenuation: .2 },
+                worldRecord: { waveHeight: .2, waveWidth: .25, lineWidth: .1, lineColor: "#d9c47a" },
+                customWater: { ranges: defaultDataRanges() },
+                waterColor: { ranges: { ...defaultDataRanges(), "speed": { min: 5, max: 8 } } },
+                numbers: { scale: 1, color: "#33ff66" },
+                divingDistance: {
+                    amplitude: .05, speed: 1., spatialAttenuation: .65, temporalAttenuation: 5.,
+                    lineWidth: .2, minColor: "#2393cd", maxColor: "#f1abc9",
+                    divingMin: 3.3, divingMax: 4., breakoutMin: 10.7, breakoutMax: 12.
+                }
             },
             swimmers: { showSpheres: true, useTracking: false },
             video: { thresholdBlending: false, blendingThreshold: .41, show: false, opacity: 1., hideObstructions: false, hideObstructionThreshold: .35 },
@@ -72,8 +94,11 @@ class Config {
             chronoPhotography: { available: false },
             flags: {
                 flagSize: new GL.Vector(1.5, 2.),
+                distance: FLAG_DELTA_Z, // distance between a flag and its swimmer
             }
         };
+
+        this.visualizationDefs = createVisualizationDefs(this.params);
 
         this.resolution = new GL.Vector(256, 256);
 
@@ -402,12 +427,15 @@ class Config {
         for (let swimmer of config.swimmers) swimmer.body.cinematic = !Swimmer.useGravity;
     }
     isOneVisualizationEnabled() {
-        return this.params.visualizations.showFlags ||
-            this.params.visualizations.medalsModeBeforeFinish != "none" ||
-            this.params.visualizations.medalsModeAfterFinish != "none" ||
-            this.params.visualizations.showWR ||
-            this.params.visualizations.showSpeed ||
-            this.params.visualizations.showDivingDistance;
+        return this.visualizationDefs.some(def => def.isActive && def.isActive());
+    }
+    disableAllVisualizations() {
+        this.transitions = {};
+        this.visualizationDefs.forEach(def => def.setActive && def.setActive(false));
+    }
+    setEventsEnabled(enabled) {
+        this.useConfigFile = enabled;
+        if (!enabled) this.disableAllVisualizations();
     }
     updateTime(dt) {
         this.time += dt;
@@ -437,7 +465,8 @@ class Config {
         if (this.currentVideo.video) this.currentVideo.setTime(this.time);
         if (!this.events) return;
         this.updateEventIndex();
-        this.resetParams();
+        // Without events driving them, visualizations keep the state chosen by the user
+        if (this.useConfigFile) this.resetParams();
     }
     showTexts(show) {
         document.getElementById("h").hidden = !show;
@@ -677,6 +706,7 @@ class Config {
         });
         this._gui.hide();
         document.getElementById("event-editor").hidden = true;
+        document.getElementById("vis-toolbar").hidden = true;
         document.getElementById("time-slider-container").hidden = true;
         document.getElementById("h").hidden = true;
         this.demoTime = 0;
@@ -762,6 +792,7 @@ class Config {
         this.playingDemo = false;
         this.setScene("—");
         document.getElementById("event-editor").hidden = false;
+        document.getElementById("vis-toolbar").hidden = false;
         document.getElementById("time-slider-container").hidden = false;
         document.getElementById("h").hidden = false;
         this.renderWater = true;

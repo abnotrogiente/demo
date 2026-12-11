@@ -1,0 +1,143 @@
+.vis-toolbar {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1100; /* above lil-gui */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font: 13px Arial, sans-serif;
+    color: #eee;
+    user-select: none;
+}
+
+.vis-toolbar[hidden] {
+    display: none;
+}
+
+.vis-toolbar button,
+.vis-toolbar input,
+.vis-toolbar select {
+    font: inherit;
+}
+
+.vis-open-button {
+    padding: 6px 16px;
+    color: #fff;
+    background: rgba(28, 30, 38, .88);
+    border: 1px solid rgba(255, 255, 255, .25);
+    border-radius: 8px;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+}
+
+.vis-open-button:hover {
+    background: rgba(50, 54, 68, .92);
+}
+
+.vis-dropdown {
+    box-sizing: border-box;
+    width: min(480px, 94vw);
+    max-height: calc(100vh - 120px);
+    margin-top: 6px;
+    padding: 10px;
+    overflow-y: auto;
+    background: rgba(22, 24, 30, .92);
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(8px);
+}
+
+.vis-dropdown[hidden] {
+    display: none;
+}
+
+.vis-list {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.vis-item {
+    padding: 7px 4px;
+    color: #fff;
+    background: #5a5d66;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.vis-item.active {
+    background: #2e9e4f;
+}
+
+.vis-item.selected {
+    border-color: #fff;
+}
+
+.vis-details {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, .2);
+}
+
+.vis-details-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.vis-details-title {
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.vis-enable {
+    cursor: pointer;
+}
+
+.vis-section {
+    margin-top: 8px;
+}
+
+.vis-section-title {
+    margin-bottom: 2px;
+    color: #9aa;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+}
+
+.vis-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+.vis-label {
+    flex: 0 0 150px;
+}
+
+.vis-slider {
+    flex: 1;
+    min-width: 0;
+}
+
+.vis-number {
+    width: 64px;
+}
+
+.vis-select {
+    flex: 1;
+}
+
+.vis-color {
+    width: 48px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: none;
+}

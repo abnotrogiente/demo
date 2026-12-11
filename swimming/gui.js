@@ -11,6 +11,7 @@ const gui = new GUI();
  */
 const createGUI = function (gl, reset) {
     //const folder = gui.addFolder('variables');
+    gui.close();
 
     const visualizationsFolder = gui.addFolder("visualizations");
     visualizationsFolder.close();
@@ -18,7 +19,10 @@ const createGUI = function (gl, reset) {
     //     params.visualizations.showFlags = value;
     //     params.visualizations.show
     // });
-    visualizationsFolder.add(config, "useConfigFile").name('use configuration file');
+    visualizationsFolder.add(config, "useConfigFile").name('enable events').listen().onChange((v) => {
+        config.setEventsEnabled(v);
+        if (config._renderTimeline) config._renderTimeline();
+    });
     // toggle event editor (timeline) visibility
     visualizationsFolder.add(config, "showTimeline").name('show event timeline').listen().onChange((v) => {
         config.hideEditorPanel(v);

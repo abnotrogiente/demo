@@ -390,10 +390,23 @@ function createEventEditor(containerId) {
             videoSelector.appendChild(option);
 
         });
+        videoSelector.value = config.currentScene.title;
         videoSelector.addEventListener('change', () => {
             config.setScene(videoSelector.value);
         });
         videoSelectionWrapper.appendChild(videoSelector);
+
+        const eventsLabel = document.createElement('label');
+        eventsLabel.style.whiteSpace = 'nowrap';
+        eventsLabel.style.marginLeft = '30px';
+        const eventsCheckbox = document.createElement('input');
+        eventsCheckbox.type = 'checkbox';
+        eventsCheckbox.checked = config.useConfigFile;
+        eventsCheckbox.addEventListener('change', () => {
+            config.setEventsEnabled(eventsCheckbox.checked);
+        });
+        eventsLabel.append(eventsCheckbox, ' enable events');
+        videoSelectionWrapper.appendChild(eventsLabel);
 
 
 

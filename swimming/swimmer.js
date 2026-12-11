@@ -102,6 +102,10 @@ class Swimmer {
         this.finishTime = 0;
 
         this.waterDamping = config.params.simulation.waterDamping;
+
+        this.cycleFrequency = 0.; // cycles/min
+        this.speed = 0.;
+        this.acceleration = 0.;
     }
 
     async parseData(source) {
@@ -144,6 +148,8 @@ class Swimmer {
         this.hasBrokeOut = false;
         this.hasDove = false;
         this.hasReacted = false;
+        this.cycleFrequency = 0.;
+        this.acceleration = 0.;
     }
 
     jump(velocity = 4.5) {
@@ -234,24 +240,30 @@ class Swimmer {
         return parseFloat(this.data[nextCycleIndex][TIME_KEY]);
     }
 
-    setDamping(eventData) {
-        if (config.params.visualizations.customWaterPerturbation == config.params.visualizations.PARAMETER_CYCLES) {
-            const freq = parseFloat(eventData[FREQUENCY_KEY]);
-            if (freq < 50) return;
-            if (freq > 0) {
-                console.log("FREQ : " + freq);
-                const freqMax = 80.;
-                const freqMin = 50.;
-                let intensity = (freq - freqMin) / (freqMax - freqMin);
-                intensity = Math.max(Math.min(intensity, 1.), 0.);
-                const dampingMin = .015;
-                const dampingMax = .25;
-                this.waterDamping = dampingMin + (dampingMax - dampingMin) * (1. - intensity);
-            }
-        }
-        else {
+    getParameterValue(parameter) {
+        const vis = config.params.visualizations;
+        if (parameter == vis.PARAMETER_CYCLES) return this.cycleFrequency;
+        if (parameter == vis.PARAMETER_SPEED) return this.speed;
+        if (parameter == vis.PARAMETER_ACCELERATION) return this.acceleration;
+        return NaN;
+    }
+
+    setDamping() {
+        const vis = config.params.visualizations;
+        const parameter = vis.customWaterPerturbation;
+        if (parameter == vis.PARAMETER_NONE) {
             this.waterDamping = config.params.simulation.waterDamping;
+            return;
         }
+        const { min, max } = config.params.visualizationSettings.customWater.ranges[parameter];
+        const value = this.getParameterValue(parameter);
+        // A cycle frequency below the range means that there is no measure: keep the previous damping
+        if (parameter == vis.PARAMETER_CYCLES && !(value >= min)) return;
+        let intensity = (value - min) / Math.max(max - min, 1e-6);
+        intensity = Math.max(Math.min(intensity, 1.), 0.);
+        const dampingMin = .015;
+        const dampingMax = .25;
+        this.waterDamping = dampingMin + (dampingMax - dampingMin) * (1. - intensity);
     }
 
     handleTracking(time) {
@@ -268,7 +280,9 @@ class Swimmer {
             //     this.body.center.z = 0.;
             // }
 
-            this.setDamping(this.data[this.currendDataIndex]);
+            const frequency = parseFloat(this.data[this.currendDataIndex][FREQUENCY_KEY]);
+            if (!isNaN(frequency)) this.cycleFrequency = frequency;
+            this.setDamping();
 
             let nextDistanceTarget = null;
             let nextXTarget = this.startingPoint.x;
@@ -361,6 +375,15 @@ class Swimmer {
         this.leftFoot.move(this.body.center.add(new GL.Vector(-FOOT_DELTA_X, offset4.y * 0.5, dz)));
     }
 
+    updateKinematics(dt) {
+        const speed = this.body.velocity.length();
+        if (dt > 0) {
+            const rawAcceleration = (speed - this.speed) / dt;
+            this.acceleration += (rawAcceleration - this.acceleration) * Math.min(1, 5 * dt);
+        }
+        this.speed = speed;
+    }
+
     update(dt) {
         const raceTime = config.getRaceTime();
         if (!Swimmer.raceHasStarted && this.data) {
@@ -401,6 +424,8 @@ class Swimmer {
             sphere.update(dt);
             sphere.spawnSplashes(dt);
         }
+
+        this.updateKinematics(dt);
 
 
         if (this.body.center.z > -config.params.simulation.poolSize.z / 2 + 20) return;
