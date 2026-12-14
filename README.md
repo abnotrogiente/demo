@@ -11,6 +11,9 @@ OK or discard with Cancel. Use Edit extension to change its characteristics or
 transform, choose pose presets, show or hide it, or remove it. OK keeps the
 changes; Cancel, closing the panel, or switching tools reverts them. OK and
 Cancel both close the panel.
+The Screen Space characteristic displays an extension in an orthographic overlay
+independent of the main camera. Disable it to restore the extension's original
+parent and transform.
 Use Hide Supports to hide extension geometry while retaining visualizations;
 Show Supports restores it. Separate effect-support meshes are hidden too,
 including those on actors and Proxy extensions; the actors and Proxy models
@@ -31,6 +34,11 @@ Text and Arrow (Glyph). After choosing a metadata glyph, select the information
 to display. Metadata arrows support position and speed: their direction is
 projected onto the surface, and their magnitude is shown numerically (the arrow
 length is capped). A dot indicates a zero or perpendicular direction.
+Multiple relationships on the same surface can display their effects together.
+Their traces and contact histories are independent, and multiple metadata
+entries are arranged in a labelled grid. Effect textures use half-float
+precision and are capped at 1024 pixels on their longest side to limit GPU
+memory use; additional active relationships require additional GPU resources.
 Use Visualizations to edit or remove a relationship's settings. Removing one
 restores all its relationship parameters to their defaults.
 Editing lists each active visualization separately; choosing a different
