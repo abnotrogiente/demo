@@ -62,23 +62,23 @@ class Config {
                 rendering: "realistic", renderingList: renderingList, renderingDict: renderingDict,
                 transitionBeginTime: null,
 
-                shadow: { enabled: true, shadowRadius: .5, shadowPower: .5, showCircle: true, circleRadius: .6, circleStroke: .15, circleColor: "#d9c47a" },
+                shadow: { enabled: true, shadowRadius: .5, shadowPower: .5, showCircle: true, circleRadius: .6, circleStroke: .15, circleColor: "#d9c47a", circleColorTransparency: 0 },
                 sparks: { enabled: false, glow: 5., glowOffset: .5, lengthFactor: 1., stroke: .01, num: 40, sizeFactor: 50, fov: Math.PI / 4 }
             },
             // Appearance of the visualizations. Kept apart from `visualizations`, whose toggles are driven (and reset) by the events.
             // Colors are hex strings, see hexToRgb in visualizationUniforms.js.
             visualizationSettings: {
-                medalColors: { gold: "#ffff00", silver: "#cccccc", bronze: "#bf8a70" },
-                streaks: { minSpeed: 1.6, maxSpeed: 2.5, minColor: "#0000ff", maxColor: "#ff0000", attenuation: .2 },
-                worldRecord: { waveHeight: .2, waveWidth: .25, lineWidth: .1, lineColor: "#d9c47a" },
+                medalColors: { gold: "#ffff00", silver: "#cccccc", bronze: "#bf8a70", goldTransparency: 0, silverTransparency: 0, bronzeTransparency: 0 },
+                streaks: { minSpeed: 1.6, maxSpeed: 2.5, minColor: "#0000ff", maxColor: "#ff0000", minColorTransparency: 0, maxColorTransparency: 0, attenuation: .2 },
+                worldRecord: { waveHeight: .2, waveWidth: .25, lineWidth: .1, lineColor: "#d9c47a", lineColorTransparency: 0 },
                 customWater: { ranges: defaultDataRanges() },
                 waterColor: { ranges: { ...defaultDataRanges(), "speed": { min: 5, max: 8 } } },
-                numbers: { scale: 1, color: "#33ff66" },
+                numbers: { scale: 1, color: "#33ff66", colorTransparency: 0, data: "speed" },
                 // rate: bubbles/s per swimmer at the bottom of the pool; sizes (point diameter) go from sizeMin at the surface to sizeMax at the bottom
-                bubbles: { rate: 25, sizeMin: .02, sizeMax: .06, riseSpeed: .35, lifetime: 4, minDepth: .2 },
+                bubbles: { data: "depth", ranges: defaultDataRanges(), rate: 25, sizeMin: .02, sizeMax: .06, riseSpeed: .35, lifetime: 4, minDepth: .2 },
                 divingDistance: {
                     amplitude: .05, speed: 1., spatialAttenuation: .65, temporalAttenuation: 5.,
-                    lineWidth: .2, minColor: "#2393cd", maxColor: "#f1abc9",
+                    lineWidth: .2, minColor: "#2393cd", maxColor: "#f1abc9", minColorTransparency: 0, maxColorTransparency: 0,
                     divingMin: 3.3, divingMax: 4., breakoutMin: 10.7, breakoutMax: 12.
                 }
             },
@@ -89,7 +89,7 @@ class Config {
                 optimized: false, waterDamping: .02, poolSize: new GL.Vector(4.0, 1.0, 4.0), buoyancyFactor: 1.1,
                 // foam: { enabled: true, velThreshold: .5, velMax: 3., dispersion: 0.015 }
                 foam: { enabled: true, velThreshold: .35, velMax: 3., dispersion: 0.015, timeVariation: 2.5, spaceVariation: 25, attenuation: .015 },
-                splashes: { enabled: true, strengthThreshold: 2. }
+                splashes: { enabled: true, strengthThreshold: 2., data: "none", ranges: defaultDataRanges() }
             },
             quiver: { amplitudeFactor: 0.78, frequencyFactor: 1.2, amplitude: .1, omega: 2., waveLength: 1., alwaysActive: false },
             cornerView: { show: true },
@@ -142,7 +142,8 @@ class Config {
                 waterResolution: new GL.Vector(1024, 2048),
                 numSwimmers: 10,
                 thresholdBlending: true,
-                dataFolder: "./assets/race-data/"
+                dataFolder: "./assets/race-data/",
+                endRaceTime: 51
             }
         );
         const calibration1 = new Calibration({ tx: -0.53, ty: 1.25, zoom: 47.86, ax: -29, ay: -260.5, az: -5, fov: 39.98 });
@@ -154,11 +155,12 @@ class Config {
                 poolSize: new GL.Vector(25, 2, 30),
                 waterResolution: new GL.Vector(1024, 2048),
                 numSwimmers: 2,
-                dataFolder: "./assets/synchronized-swimming-data/"
+                dataFolder: "./assets/synchronized-swimming-data/",
+                endRaceTime: 153
             }
         );
         const calibration2 = new Calibration({ tx: -1.32, ty: .4, zoom: 32.41, ax: -18, ay: -291.5, az: 1, fov: 42.8 });
-        synchronizedSwimmingScene.addVideo(new Video(this.gl, "synchronized-swimming.mp4", calibration2, 0));
+        synchronizedSwimmingScene.addVideo(new Video(this.gl, "synchronized-swimming.mp4", calibration2, 17));
 
 
         /**@type {Scene[]} */
@@ -408,7 +410,7 @@ class Config {
 
             this.params.simulation.optimized = this.currentVideo.video ? true : false;
 
-            this.useConfigFile = !this.isSceneSynchronizedSwimming();
+            this.useConfigFile = false;
 
             this._setPannelMinimized(this.currentScene.title != "100m freestyle");
 
@@ -441,6 +443,12 @@ class Config {
     }
     updateTime(dt) {
         this.time += dt;
+        const video = this.currentVideo && this.currentVideo.video;
+        if (Swimmer.raceHasStarted && !this.paused && video &&
+            (video.ended || (Number.isFinite(video.duration) && video.duration > 0 && this.time >= video.duration))) {
+            this.stopRace();
+            this.startRace();
+        }
         if (this._updateDistanceMarker) this._updateDistanceMarker();
     }
     getRaceTime() {

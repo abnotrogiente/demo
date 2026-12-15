@@ -6,12 +6,14 @@ const vertexShaderSource = /*glsl*/ `#version 300 es
     in float size;
     in vec3 color;
     in float isFixed;
+    in float opacity;
 
     out float vLife;
     out vec3 vColor;
     out float altitude;
     out float vFixed;
     out float vSize;
+    out float vOpacity;
 
     uniform mat4 MVM;
     uniform mat4 projection;
@@ -40,6 +42,7 @@ const vertexShaderSource = /*glsl*/ `#version 300 es
         altitude = pos.y;
         vFixed = isFixed;
         vSize = size;
+        vOpacity = opacity;
     }
 
 `
@@ -51,6 +54,7 @@ const fragmentShaderSource = /*glsl*/ `#version 300 es
     in float altitude;
     in float vFixed;
     in float vSize;
+    in float vOpacity;
 
     out vec4 fragColor;
 
@@ -75,7 +79,7 @@ const fragmentShaderSource = /*glsl*/ `#version 300 es
             float highlight = 1. - smoothstep(0., .1, length(uv - vec2(-.15, -.15)));
             float bubbleAlpha = (.1 * disc + .6 * rim + .8 * highlight) * smoothstep(0., .2, vLife);
             bubbleAlpha /= 1. - altitude * .5;
-            fragColor = vec4(mix(col, vec3(1.), highlight), bubbleAlpha);
+            fragColor = vec4(mix(col, vec3(1.), highlight), bubbleAlpha * vOpacity);
             return;
         }
 
@@ -93,7 +97,7 @@ const fragmentShaderSource = /*glsl*/ `#version 300 es
         if (altitude < 0. && vFixed < .1) alpha /= (1.-altitude)*4.;
 
         if (vLife > 1.) alpha = 0.;
-        fragColor = vec4(col, alpha);
+        fragColor = vec4(col, alpha * vOpacity);
     }
 
 `
@@ -103,11 +107,12 @@ const GRAVITY = -9.8;
 const DAMPING = .01;
 
 class Particle {
-    constructor(pos, vel, fixed, color, { shrinking = 1, size = null, bubbleLifetime = null }) {
+    constructor(pos, vel, fixed, color, { shrinking = 1, size = null, bubbleLifetime = null, opacity = 1 }) {
         this.pos = pos;   // vec2 or vec3
         this.vel = vel;
         this.fixed = fixed;
         this.color = color;
+        this.opacity = opacity;
         this.life = 1.0;
         this.size = size ? size : Math.random() * 0.05 + 0.02;
         this.shrinking = shrinking
@@ -178,7 +183,7 @@ class SplashParticles {
         this.initPrograms();
     }
 
-    spawnSplash(pos, phi0, strength, strengthThreshold, { fixed = false, color = new GL.Vector(1., 1., 1.), speed0 = 1, maxParticles = 15, shrinking = null, size = null }) {
+    spawnSplash(pos, phi0, strength, strengthThreshold, { fixed = false, color = new GL.Vector(1., 1., 1.), speed0 = 1, maxParticles = 15, shrinking = null, size = null, opacity = 1 }) {
         // console.log("spawn splashes : " + strength);
         // const basePos = gridToWorld(i, j);
         let shrk = shrinking !== null ? shrinking : 1
@@ -187,7 +192,7 @@ class SplashParticles {
             const col = color ? color : new GL.Vector(strength, 0., 1. - strength);
             if (color === null) col.multiply(1. / col.max());
             const s = size ? size : .1;
-            const p = new Particle(pos, vel, fixed, col, { shrinking: shrk, size: s });
+            const p = new Particle(pos, vel, fixed, col, { shrinking: shrk, size: s, opacity });
             p.life += shrk * .1;
             this.particles.push(p);
             return;
@@ -216,7 +221,7 @@ class SplashParticles {
             );
 
 
-            this.particles.push(new Particle(pos, vel, fixed, color, { shrinking: shrk }));
+            this.particles.push(new Particle(pos, vel, fixed, color, { shrinking: shrk, opacity }));
         }
         // console.log("spawn splash : " + this.particles.length);
     }
@@ -284,7 +289,7 @@ class SplashParticles {
         const data = [];
         this.particles.forEach(particle => {
             const pos = particle.pos;
-            data.push(pos.x, pos.y, pos.z, particle.life, particle.size, particle.color.x, particle.color.y, particle.color.z, particle.isBubble ? 2 : particle.fixed);
+            data.push(pos.x, pos.y, pos.z, particle.life, particle.size, particle.color.x, particle.color.y, particle.color.z, particle.isBubble ? 2 : particle.fixed, particle.opacity);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
@@ -319,12 +324,13 @@ class SplashParticles {
         const colorLocation = gl.getAttribLocation(this.program, "color");
 
         const fixedLocation = gl.getAttribLocation(this.program, "isFixed");
+        const opacityLocation = gl.getAttribLocation(this.program, "opacity");
 
         const type = gl.FLOAT;
         const normalize = false;
 
         const sizeof_float = 4;
-        const stride = 9 * sizeof_float;
+        const stride = 10 * sizeof_float;
         let offset = 0;
 
         gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
@@ -347,6 +353,10 @@ class SplashParticles {
         offset = 8 * sizeof_float;
         gl.vertexAttribPointer(fixedLocation, 1, type, normalize, stride, offset);
         gl.enableVertexAttribArray(fixedLocation);
+
+        offset = 9 * sizeof_float;
+        gl.vertexAttribPointer(opacityLocation, 1, type, normalize, stride, offset);
+        gl.enableVertexAttribArray(opacityLocation);
 
         gl.drawArrays(gl.POINTS, 0, this.particles.length);
 

@@ -1,6 +1,7 @@
 import GL from './lightgl.js';
 import { config } from './params.js';
 import { hexToRgb } from './visualizationUniforms.js';
+import { normalizeVisualizationValue } from './visualizationData.js';
 
 const GRAVITY = new GL.Vector(0, -4, 0);
 
@@ -28,15 +29,25 @@ class Sphere {
         this.color = color;
     }
 
-    spawnSplashes(dt) {
-        if (!config.params.simulation.splashes.enabled && !config.params.visualizations.showStreaks) return;
+    spawnSplashes(dt, swimmer) {
+        if (dt <= 0 || (!config.params.simulation.splashes.enabled && !config.params.visualizations.showStreaks)) return;
         const speed = this.center.subtract(this.oldCenter).multiply(1. / dt);
         const phi = speed.z > 0 ? -Math.PI / 2 : Math.PI / 2;
         const v_sq = speed.dot(speed);
         let splashPos = this.center.subtract(this.velocity.unit());
         if (config.isSceneSynchronizedSwimming()) splashPos = this.center.clone();
         splashPos.y = .15;
-        if (!config.isSceneSynchronizedSwimming() && config.params.simulation.splashes.enabled && this.center.x < 100 && Math.abs(this.center.y) <= this.radius) config.splashParticles.spawnSplash(splashPos, phi, Math.sqrt(v_sq), config.params.simulation.splashes.strengthThreshold, {});
+        const splashes = config.params.simulation.splashes;
+        if (!config.isSceneSynchronizedSwimming() && splashes.enabled && this.center.x < 100 && Math.abs(this.center.y) <= this.radius) {
+            let strength = Math.sqrt(v_sq);
+            const options = {};
+            if (splashes.data !== "none") {
+                const intensity = normalizeVisualizationValue(swimmer.getParameterValue(splashes.data), splashes.ranges[splashes.data]);
+                strength *= intensity;
+                options.maxParticles = Math.round(15 * intensity);
+            }
+            config.splashParticles.spawnSplash(splashPos, phi, strength, splashes.strengthThreshold, options);
+        }
         const streaks = config.params.visualizationSettings.streaks;
         const streakColor = Math.max(0., Math.min(1., (this.velocity.length() - streaks.minSpeed) / Math.max(streaks.maxSpeed - streaks.minSpeed, 1e-6)));
         const particleOptions = { fixed: true, shrinking: streaks.attenuation };
@@ -46,6 +57,7 @@ class Sphere {
             const col = minColor.map((c, i) => c + (maxColor[i] - c) * streakColor);
             particleOptions.color = new GL.Vector(...col);
         }
+        particleOptions.opacity = 1 - (streaks.minColorTransparency + (streaks.maxColorTransparency - streaks.minColorTransparency) * streakColor);
         if (config.params.visualizations.showStreaks && this.showStreak && this.velocity.length() > 0.01) config.splashParticles.spawnSplash(this.center, 0., streakColor, 0, particleOptions);
     }
 

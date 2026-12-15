@@ -8,9 +8,18 @@ const number = (label, target, key, min, max, step = .01) =>
     ({ type: "number", label, min, max, step, get: () => target[key], set: v => { target[key] = v; } });
 const checkbox = (label, target, key) =>
     ({ type: "checkbox", label, get: () => target[key], set: v => { target[key] = v; } });
-const color = (label, target, key) =>
-    ({ type: "color", label, get: () => target[key], set: v => { target[key] = v; } });
+const color = (label, target, key) => [
+    { type: "color", label, get: () => target[key], set: v => { target[key] = v; } },
+    { ...number(`${label} transparency`, target, `${key}Transparency`, 0, 1),
+        set: value => { target[`${key}Transparency`] = Math.max(0, Math.min(1, value)); } }
+];
 const select = (label, options, get, set) => ({ type: "select", label, options, get, set });
+const rangeControls = (ranges, getMode) => ["min", "max"].map(key => ({
+    type: "number", label: key === "min" ? "Min value" : "Max value", step: .1,
+    visible: () => !!ranges[getMode()],
+    get: () => ranges[getMode()] ? ranges[getMode()][key] : 0,
+    set: value => { if (ranges[getMode()]) ranges[getMode()][key] = value; }
+}));
 
 const flag = (target, key) => ({
     isActive: () => target[key],
@@ -42,6 +51,7 @@ export function createVisualizationDefs(params) {
     const vis = params.visualizations;
     const settings = params.visualizationSettings;
     const foam = params.simulation.foam;
+    const splashes = params.simulation.splashes;
     const dataOptions = vis.customParametersList.filter(name => name !== NONE);
     const medalModes = ["stars", "bright", "lanes"];
 
@@ -88,7 +98,7 @@ export function createVisualizationDefs(params) {
 
     const linesToggle = modeToggle(vis, "showSwimmersLines", vis.swimmersLinesList.filter(name => name !== NONE), "all");
     const numbers = settings.numbers;
-    const numbersSection = { controls: [number("Text scale", numbers, "scale", .2, 3), color("Text color", numbers, "color")] };
+    const numbersSection = { controls: [number("Text scale", numbers, "scale", .2, 3), ...color("Text color", numbers, "color")] };
     const wr = settings.worldRecord;
     const diving = settings.divingDistance;
     const shadow = vis.shadow;
@@ -112,8 +122,8 @@ export function createVisualizationDefs(params) {
                 controls: [
                     number("Min speed", streaks, "minSpeed", 0, 10),
                     number("Max speed", streaks, "maxSpeed", 0, 10),
-                    color("Min speed color", streaks, "minColor"),
-                    color("Max speed color", streaks, "maxColor"),
+                    ...color("Min speed color", streaks, "minColor"),
+                    ...color("Max speed color", streaks, "maxColor"),
                     number("Attenuation (fade speed)", streaks, "attenuation", .01, 2)
                 ]
             }]
@@ -122,9 +132,11 @@ export function createVisualizationDefs(params) {
             id: "bubbles", label: "Bubbles", ...flag(vis, "showBubbles"),
             sections: [{
                 controls: [
-                    number("Rate at max depth (/s)", bubbles, "rate", 0, 200, 1),
-                    number("Size at surface", bubbles, "sizeMin", .005, .2, .001),
-                    number("Size at max depth", bubbles, "sizeMax", .005, .2, .001),
+                    select("Data", ["depth", ...dataOptions], () => bubbles.data, value => { bubbles.data = value; }),
+                    ...rangeControls(bubbles.ranges, () => bubbles.data),
+                    number("Rate at maximum (/s)", bubbles, "rate", 0, 200, 1),
+                    number("Minimum size", bubbles, "sizeMin", .005, .2, .001),
+                    number("Maximum size", bubbles, "sizeMax", .005, .2, .001),
                     number("Rise speed", bubbles, "riseSpeed", .05, 2),
                     number("Lifetime (s)", bubbles, "lifetime", .5, 20, .1),
                     number("Min swimmer depth", bubbles, "minDepth", 0, 2)
@@ -135,7 +147,7 @@ export function createVisualizationDefs(params) {
             id: "worldRecord", label: "World record", ...flag(vis, "showWR"),
             sections: [
                 { title: "Wave", controls: [number("Height", wr, "waveHeight", 0, 1), number("Width", wr, "waveWidth", .05, 2)] },
-                { title: "Line", controls: [number("Width", wr, "lineWidth", .01, 1), color("Color", wr, "lineColor")] }
+                { title: "Line", controls: [number("Width", wr, "lineWidth", .01, 1), ...color("Color", wr, "lineColor")] }
             ]
         },
         {
@@ -149,9 +161,20 @@ export function createVisualizationDefs(params) {
         },
         dataDef("customWater", "Water perturbation", "customWaterPerturbation", settings.customWater.ranges),
         dataDef("waterColor", "Water color", "waterColorParameter", settings.waterColor.ranges),
+        {
+            id: "splashes", label: "Splashes", ...flag(splashes, "enabled"),
+            sections: [{ controls: [
+                select("Data", vis.customParametersList, () => splashes.data, value => { splashes.data = value; }),
+                ...rangeControls(splashes.ranges, () => splashes.data),
+                number("Strength threshold", splashes, "strengthThreshold", .1, 10)
+            ] }]
+        },
         medalsDef("medalsBefore", "Potential medals", "medalsModeBeforeFinish"),
         medalsDef("medalsAfter", "Medals after finish", "medalsModeAfterFinish"),
-        { id: "speed", label: "Speed", ...flag(vis, "showSpeed"), sections: [numbersSection] },
+        { id: "text", label: "Text", ...flag(vis, "showSpeed"), sections: [
+            { controls: [select("Data", ["speed"], () => numbers.data, value => { numbers.data = value; })] },
+            numbersSection
+        ] },
         { id: "finishTimes", label: "Finish times", ...flag(vis, "showFinishTimes"), sections: [numbersSection] },
         {
             id: "divingDistance", label: "Diving distance", ...flag(vis, "showDivingDistance"),
@@ -173,8 +196,8 @@ export function createVisualizationDefs(params) {
                         number("Diving max distance", diving, "divingMax", 0, 25, .1),
                         number("Breakout min distance", diving, "breakoutMin", 0, 25, .1),
                         number("Breakout max distance", diving, "breakoutMax", 0, 25, .1),
-                        color("Min color", diving, "minColor"),
-                        color("Max color", diving, "maxColor")
+                        ...color("Min color", diving, "minColor"),
+                        ...color("Max color", diving, "maxColor")
                     ]
                 }
             ]
@@ -189,7 +212,7 @@ export function createVisualizationDefs(params) {
                         checkbox("Show circle", shadow, "showCircle"),
                         number("Radius", shadow, "circleRadius", .5, 2),
                         number("Stroke", shadow, "circleStroke", .1, .5),
-                        color("Color", shadow, "circleColor")
+                        ...color("Color", shadow, "circleColor")
                     ]
                 }
             ]
@@ -198,9 +221,9 @@ export function createVisualizationDefs(params) {
             id: "medalColors", label: "Medal colors",
             sections: [{
                 controls: [
-                    color("Gold", settings.medalColors, "gold"),
-                    color("Silver", settings.medalColors, "silver"),
-                    color("Bronze", settings.medalColors, "bronze")
+                    ...color("Gold", settings.medalColors, "gold"),
+                    ...color("Silver", settings.medalColors, "silver"),
+                    ...color("Bronze", settings.medalColors, "bronze")
                 ]
             }]
         }

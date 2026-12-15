@@ -2,7 +2,7 @@ import { Swimmer } from "./swimmer";
 import { Video } from "./video";
 
 class Scene {
-    constructor(title, { poolSize = new GL.Vector(2, 2), waterResolution = new GL.Vector(256, 256), thresholdBlending = false, numSwimmers = 1, dataFolder = null }) {
+    constructor(title, { poolSize = new GL.Vector(2, 2), waterResolution = new GL.Vector(256, 256), thresholdBlending = false, numSwimmers = 1, dataFolder = null, endRaceTime = null }) {
         this.title = title;
         /**@type {Video[]} */
         this.videos = [];
@@ -11,6 +11,7 @@ class Scene {
         this.numSwimmers = numSwimmers;
         this.thresholdBlending = thresholdBlending;
         this.dataFolder = dataFolder;
+        this.endRaceTime = endRaceTime;
     }
 
     /**

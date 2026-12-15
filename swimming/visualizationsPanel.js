@@ -58,8 +58,12 @@ function createControl(spec) {
         refresh = () => { if (isCheckbox) input.checked = !!spec.get(); else input.value = spec.get(); };
     }
 
-    refresh();
-    return { element: row, refresh };
+    const refreshControl = () => {
+        row.hidden = spec.visible ? !spec.visible() : false;
+        refresh();
+    };
+    refreshControl();
+    return { element: row, refresh: refreshControl };
 }
 
 /** A toolbar button opening a panel that lists the visualizations, their activation and their parameters. */
@@ -78,10 +82,6 @@ function createVisualizationsPanel() {
     // Keep the UI from also driving the camera and the water
     root.addEventListener("mousedown", e => e.stopPropagation());
     root.addEventListener("touchstart", e => e.stopPropagation());
-    document.addEventListener("mousedown", e => {
-        if (!root.contains(e.target)) close();
-    }, true);
-
     const buttons = new Map();
     let selected = null;
     let refreshDetails = () => { };
@@ -144,10 +144,6 @@ function createVisualizationsPanel() {
         if (!ticking) return;
         refreshAll();
         requestAnimationFrame(tick);
-    }
-
-    function close() {
-        dropdown.hidden = true;
     }
 
     openButton.addEventListener("click", () => {

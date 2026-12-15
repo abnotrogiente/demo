@@ -3,6 +3,7 @@ import GL from "./lightgl";
 import { AWAY, config } from "./params";
 import { Sphere } from "./sphere";
 import { SwimmersAttributes } from "./swimmersAttributes";
+import { normalizeVisualizationValue } from "./visualizationData.js";
 import { ARM_DELTA_X, FOOT_DELTA_X, FOOT_DELTA_Z, MAX_NUM_SWIMMER, NUM_VEC_ATTRIBUTES } from "./swimmersConstants";
 
 function gaussianRandom(mean = 0, stdev = 1) {
@@ -151,6 +152,7 @@ class Swimmer {
         this.hasReacted = false;
         this.cycleFrequency = 0.;
         this.acceleration = 0.;
+        this.bubbleBudget = 0.;
     }
 
     jump(velocity = 4.5) {
@@ -390,14 +392,15 @@ class Swimmer {
         const bubbles = config.params.visualizationSettings.bubbles;
         const depth = -this.body.center.y;
         if (depth < bubbles.minDepth) return;
-        // Deeper swimmers release more and bigger bubbles
-        const depthRatio = Math.min(1, depth / config.params.simulation.poolSize.y);
-        this.bubbleBudget += bubbles.rate * depthRatio * dt;
+        const intensity = bubbles.data === "depth"
+            ? Math.min(1, depth / config.params.simulation.poolSize.y)
+            : normalizeVisualizationValue(this.getParameterValue(bubbles.data), bubbles.ranges[bubbles.data]);
+        this.bubbleBudget += bubbles.rate * intensity * dt;
         const count = Math.floor(this.bubbleBudget);
         this.bubbleBudget -= count;
         const radius = this.body.radius;
         for (let i = 0; i < count; i++) {
-            const size = (bubbles.sizeMin + (bubbles.sizeMax - bubbles.sizeMin) * depthRatio) * (.6 + .8 * Math.random());
+            const size = (bubbles.sizeMin + (bubbles.sizeMax - bubbles.sizeMin) * intensity) * (.6 + .8 * Math.random());
             const pos = this.body.center.add(new GL.Vector((Math.random() - .5) * radius, (Math.random() - .5) * radius, (Math.random() - .5) * radius));
             // Bigger bubbles rise faster and keep a part of the swimmer's momentum
             const rise = bubbles.riseSpeed * (.7 + .6 * size / Math.max(bubbles.sizeMax, 1e-3));
@@ -443,12 +446,9 @@ class Swimmer {
 
         this.handleTracking(raceTime);
 
-        for (let sphere of this.spheres) {
-            sphere.update(dt);
-            sphere.spawnSplashes(dt);
-        }
-
+        for (let sphere of this.spheres) sphere.update(dt);
         this.updateKinematics(dt);
+        for (let sphere of this.spheres) sphere.spawnSplashes(dt, this);
         this.spawnBubbles(dt);
 
 

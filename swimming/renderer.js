@@ -222,13 +222,18 @@ function Renderer(gl, water, flagCenter, flagSize) {
       uniform vec3 goldColor;
       uniform vec3 silverColor;
       uniform vec3 bronzeColor;
+      uniform vec3 medalOpacity;
       uniform float wrLineWidth;
       uniform vec3 wrLineColor;
+      uniform float wrLineOpacity;
       uniform float numbersScale;
       uniform vec3 numbersColor;
+      uniform float numbersOpacity;
       uniform vec3 rippleMinColor;
       uniform vec3 rippleMaxColor;
+      uniform vec2 rippleOpacity;
       uniform vec3 shadowCircleColor;
+      uniform float shadowCircleOpacity;
 
       `+ parametersstr + `
       
@@ -261,6 +266,12 @@ function Renderer(gl, water, flagCenter, flagSize) {
         if (rank == 0) return GOLD;
         if (rank == 1) return SILVER;
         return BRONZE;
+      }
+
+      float getRankOpacity(int rank) {
+        if (rank == 0) return medalOpacity.x;
+        if (rank == 1) return medalOpacity.y;
+        return medalOpacity.z;
       }
       
       
@@ -310,12 +321,12 @@ function Renderer(gl, water, flagCenter, flagSize) {
 
 
       void drawWorldRecordLine(in vec2 position, inout vec3 color) {
-        if (abs(position.y + poolSize.z / 2. - wr) < wrLineWidth / 2.) color = wrLineColor; 
+        if (abs(position.y + poolSize.z / 2. - wr) < wrLineWidth / 2.) color = mix(color, wrLineColor, wrLineOpacity);
       }
 
       void maximiseColor(out vec3 c) {
         float m = max(c.r, max(c.g, c.b));
-        c /= m;
+        c /= max(m, 1e-6);
       }
 
       void drawDivingRipples(in vec2 coord, inout vec3 color) {
@@ -328,7 +339,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
         maximiseColor(rippleColor);
 
         if (toDraw) {
-          color = (1. - blending) * color + blending * rippleColor;
+          color = mix(color, rippleColor, blending * mix(rippleOpacity.x, rippleOpacity.y, intensity));
         }
       
       }
@@ -412,11 +423,11 @@ function Renderer(gl, water, flagCenter, flagSize) {
 
         if (showSpeed) {
           float text = printSpeed(visCoord, abs(speed), 2);
-          if (text > .12) color = numbersColor / .4 * text;
+          if (text > .12) color = mix(color, numbersColor / .4 * text, numbersOpacity);
         }
         if (showFinishTimes && finishTime > .1) {
           float text = printTime(visCoord, finishTime, 2);
-          if (text > .12) color = numbersColor / .4 * text;
+          if (text > .12) color = mix(color, numbersColor / .4 * text, numbersOpacity);
         }
       }
 
@@ -433,8 +444,9 @@ function Renderer(gl, water, flagCenter, flagSize) {
         else if (rank == 1) medalColor = SILVER;
         else if (rank == 2) medalColor = BRONZE;
         else return;
+        float opacity = getRankOpacity(rank);
         if (showMode == MEDALS_LANES) {
-          if (abs(position.x - swimmerPosition.x) <= poolSize.x/20.) color = medalColor; 
+          if (abs(position.x - swimmerPosition.x) <= poolSize.x/20.) color = mix(color, medalColor, opacity);
         }
         float visSize = flagSize.x / 2.;
         float dz = rightSide? 2. : -2.;
@@ -448,8 +460,8 @@ function Renderer(gl, water, flagCenter, flagSize) {
         // visColor *= pow(length(visPosition), 1.0);
         
         
-        if (showMode == MEDALS_STARS && max(visColor.r, max(visColor.g, visColor.b)) > .3) color = visColor * medalColor;
-        else if (showMode == MEDALS_BRIGHT) color += 0.2/pow(length(visPosition), 1.) * medalColor;
+        if (showMode == MEDALS_STARS && max(visColor.r, max(visColor.g, visColor.b)) > .3) color = mix(color, visColor * medalColor, opacity);
+        else if (showMode == MEDALS_BRIGHT) color += opacity * 0.2/pow(length(visPosition), 1.) * medalColor;
       }
 
       void drawShadows(in vec2 projectedPosition, in vec2 swimmerPosition, in float altitude, inout vec3 color) {
@@ -465,10 +477,10 @@ function Renderer(gl, water, flagCenter, flagSize) {
         if(cornerView) altitudeAttenuation = 1.;
         distSq = dot(diff, diff);
         float intensity = max(0.,1.-abs((shadowCircleRadius - distSq)/shadowCircleStroke)) * altitudeAttenuation;
-        color = intensity * shadowCircleColor + (1. - intensity) * color;
+        color = mix(color, shadowCircleColor, intensity * shadowCircleOpacity);
       }
 
-      void drawLine(in vec2 projectedPosition, in vec2 swimmerPosition, in int swimmerRank, in vec3 lineColor, inout vec3 color) {
+      void drawLine(in vec2 projectedPosition, in vec2 swimmerPosition, in int swimmerRank, in vec3 lineColor, in float opacity, inout vec3 color) {
         int showLinesMode = int(showSwimmersLines);
         int linesMode = int(swimmersLinesMode);
         if (showLinesMode == LINES_ONLY_MEDALS && swimmerRank > 2) return;
@@ -480,7 +492,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
         }
         float line_z = getSwimmerPosition(swimmerRank).y;
         if (abs(projectedPosition.y - line_z) <= lineThickness && 
-            abs(projectedPosition.x - swimmerPosition.x) <= lineLength) color = lineColor;
+            abs(projectedPosition.x - swimmerPosition.x) <= lineLength) color = mix(color, lineColor, opacity);
       }
 
       void drawSwimmerLines(in vec2 projectedPosition, in vec2 swimmerPosition, in int swimmerRank, inout vec3 color) {
@@ -491,7 +503,8 @@ function Renderer(gl, water, flagCenter, flagSize) {
         if (linesMode == LINES_MODE_PER_SWIMMER) {
           vec3 lineColor = vec3(1., 0., 0.) * colorAttenuation;
           if (swimmerRank <= 2) lineColor = getRankColor(swimmerRank) * colorAttenuation;
-          drawLine(projectedPosition, swimmerPosition, swimmerRank, lineColor, color);
+          float opacity = swimmerRank <= 2 ? getRankOpacity(swimmerRank) : 1.;
+          drawLine(projectedPosition, swimmerPosition, swimmerRank, lineColor, opacity, color);
 
         }
         else if (linesMode == LINES_MODE_NEIGHBOURS) {
@@ -508,8 +521,10 @@ function Renderer(gl, water, flagCenter, flagSize) {
           else if (swimmerRank == 2) aheadColor = SILVER;
           else if (swimmerRank == 3) aheadColor = BRONZE;
 
-          if (swimmerRank != 0) drawLine(projectedPosition, swimmerPosition, swimmerRank-1, aheadColor, color);
-          if (float(swimmerRank) < swimmersNumber - 1.) drawLine(projectedPosition, swimmerPosition, swimmerRank+1, behindColor, color);
+          int aheadRank = swimmerRank - 1;
+          int behindRank = swimmerRank + 1;
+          if (swimmerRank != 0) drawLine(projectedPosition, swimmerPosition, aheadRank, aheadColor, aheadRank <= 2 ? getRankOpacity(aheadRank) : 1., color);
+          if (float(swimmerRank) < swimmersNumber - 1.) drawLine(projectedPosition, swimmerPosition, behindRank, behindColor, behindRank <= 2 ? getRankOpacity(behindRank) : 1., color);
         }
       }
 
@@ -553,7 +568,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
           vec2 swimmerPos = getSwimmerPosition(i);
           float swimmerAltitude = getSwimmerAltitude(i);
           if (showProjectionGrid && isOnConservedAreaGrid(position, 0.1)) color = vec3(1., 1., 0.); /* Debug conserved area grid */
-          if (showWR) drawWorldRecordLine(position, color); 
+          if (showWR && i == 0) drawWorldRecordLine(position, color);
           if (areaConservation) {
             vec2 coord = position / poolSize.xz + 0.5;
             position = texture(areaConservationTexture, coord).xy;
