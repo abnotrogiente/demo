@@ -107,6 +107,7 @@ class Swimmer {
         this.cycleFrequency = 0.; // cycles/min
         this.speed = 0.;
         this.acceleration = 0.;
+        this.headDirection = new GL.Vector(0, 0, 1);
         this.bubbleBudget = 0.;
     }
 
@@ -380,6 +381,10 @@ class Swimmer {
 
     updateKinematics(dt) {
         const speed = this.body.velocity.length();
+        const horizontalSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
+        if (horizontalSpeed > 1e-3) {
+            this.headDirection = new GL.Vector(this.body.velocity.x / horizontalSpeed, 0, this.body.velocity.z / horizontalSpeed);
+        }
         if (dt > 0) {
             const rawAcceleration = (speed - this.speed) / dt;
             this.acceleration += (rawAcceleration - this.acceleration) * Math.min(1, 5 * dt);
@@ -391,7 +396,7 @@ class Swimmer {
         if (!config.params.visualizations.showBubbles || !this.isSwimming || dt <= 0) return;
         const bubbles = config.params.visualizationSettings.bubbles;
         const depth = -this.body.center.y;
-        if (depth < bubbles.minDepth) return;
+        if (bubbles.data === "depth" && depth < bubbles.minDepth) return;
         const intensity = bubbles.data === "depth"
             ? Math.min(1, depth / config.params.simulation.poolSize.y)
             : normalizeVisualizationValue(this.getParameterValue(bubbles.data), bubbles.ranges[bubbles.data]);
@@ -399,14 +404,16 @@ class Swimmer {
         const count = Math.floor(this.bubbleBudget);
         this.bubbleBudget -= count;
         const radius = this.body.radius;
+        const head = this.body.center.add(this.headDirection.multiply(radius));
         for (let i = 0; i < count; i++) {
             const size = (bubbles.sizeMin + (bubbles.sizeMax - bubbles.sizeMin) * intensity) * (.6 + .8 * Math.random());
-            const pos = this.body.center.add(new GL.Vector((Math.random() - .5) * radius, (Math.random() - .5) * radius, (Math.random() - .5) * radius));
+            const pos = head.add(new GL.Vector((Math.random() - .5) * radius * 1.2, (Math.random() - .5) * radius * .2, (Math.random() - .5) * radius * 1.2));
+            pos.y = Math.min(0, pos.y);
             // Bigger bubbles rise faster and keep a part of the swimmer's momentum
             const rise = bubbles.riseSpeed * (.7 + .6 * size / Math.max(bubbles.sizeMax, 1e-3));
             const vel = this.body.velocity.multiply(.2);
             vel.y = rise;
-            config.splashParticles.spawnBubble(pos, vel, size, bubbles.lifetime);
+            config.splashParticles.spawnBubble(pos, vel, size, bubbles.lifetime * intensity);
         }
     }
 

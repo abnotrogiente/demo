@@ -1,4 +1,4 @@
-import GL from "./lightgl";
+import GL from "./lightgl.js";
 
 const vertexShaderSource = /*glsl*/ `#version 300 es
     in vec3 pos;
@@ -78,7 +78,7 @@ const fragmentShaderSource = /*glsl*/ `#version 300 es
             float rim = smoothstep(.3, .46, d) * disc;
             float highlight = 1. - smoothstep(0., .1, length(uv - vec2(-.15, -.15)));
             float bubbleAlpha = (.1 * disc + .6 * rim + .8 * highlight) * smoothstep(0., .2, vLife);
-            bubbleAlpha /= 1. - altitude * .5;
+            bubbleAlpha *= exp(min(altitude, 0.) * .8);
             fragColor = vec4(mix(col, vec3(1.), highlight), bubbleAlpha * vOpacity);
             return;
         }
@@ -119,6 +119,8 @@ class Particle {
         this.bubbleLifetime = bubbleLifetime; // seconds, only set for bubbles
         this.age = 0;
         this.phase = Math.random() * 2 * Math.PI;
+        this.surfaceAge = 0;
+        this.surfaceOrigin = null;
     }
 
     get isBubble() {
@@ -127,15 +129,22 @@ class Particle {
 
     updateBubble(dt) {
         this.age += dt;
+        if (this.pos.y < 0.) {
+            const riseTime = this.vel.y > 0 ? Math.min(dt, -this.pos.y / this.vel.y) : dt;
+            this.vel.x *= 1. - Math.min(1, 2 * riseTime);
+            this.vel.z *= 1. - Math.min(1, 2 * riseTime);
+            this.pos = this.pos.add(this.vel.multiply(riseTime));
+            this.pos.x += Math.sin(this.age * 7 + this.phase) * 0.03 * riseTime;
+            this.pos.z += Math.cos(this.age * 6 + this.phase) * 0.03 * riseTime;
+            dt -= riseTime;
+            if (this.pos.y < 0. && dt === 0) return;
+        }
+        this.pos.y = 0.;
+        if (!this.surfaceOrigin) this.surfaceOrigin = this.pos.clone();
+        this.surfaceAge += dt;
+        this.pos.x = this.surfaceOrigin.x + .12 * (Math.sin(this.surfaceAge * 2. + this.phase) - Math.sin(this.phase));
+        this.pos.z = this.surfaceOrigin.z + .12 * (Math.cos(this.surfaceAge * 1.7 + this.phase) - Math.cos(this.phase));
         this.life -= dt / this.bubbleLifetime;
-        // Horizontal drift fades out while the bubble wobbles as it rises
-        this.vel.x *= 1. - Math.min(1, 2 * dt);
-        this.vel.z *= 1. - Math.min(1, 2 * dt);
-        this.pos = this.pos.add(this.vel.multiply(dt));
-        this.pos.x += Math.sin(this.age * 7 + this.phase) * 0.03 * dt;
-        this.pos.z += Math.cos(this.age * 6 + this.phase) * 0.03 * dt;
-        // Bubbles pop when they reach the surface
-        if (this.pos.y >= 0.) this.life = 0.;
     }
 
     update(dt) {
@@ -231,11 +240,10 @@ class SplashParticles {
     }
 
     update(dt) {
-        this.particles.forEach((particle, idx) => {
-            particle.update(dt);
-            if (particle.life <= 0.) this.particles.splice(idx, 1);
-            // else if (particle.pos.y < 0.) this.particles.splice(idx, 1);
-        });
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            this.particles[i].update(dt);
+            if (this.particles[i].life <= 0.) this.particles.splice(i, 1);
+        }
     }
 
     buildShader(shaderSource, shaderType) {

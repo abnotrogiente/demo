@@ -24,7 +24,7 @@ function fixture() {
             waterColor: { ranges: ranges() }, divingDistance: {}, medalColors: {}
         },
         simulation: { foam: {}, splashes: { enabled: true, data: "none", ranges: ranges() } },
-        flags: { flagSize: {} }
+        flags: { flagSize: {}, transparency: 0 }
     };
     return { params, defs: createVisualizationDefs(params) };
 }
@@ -47,6 +47,17 @@ test("each panel color has an independently adjustable transparency", () => {
     }
 });
 
+test("flag transparency is adjustable and clamped", () => {
+    const { defs, params } = fixture();
+    const alpha = control(defs.find(def => def.id === "flags"), "Transparency");
+    alpha.set(.6);
+    assert.equal(params.flags.transparency, .6);
+    alpha.set(-1);
+    assert.equal(alpha.get(), 0);
+    alpha.set(2);
+    assert.equal(alpha.get(), 1);
+});
+
 test("text, splashes and bubbles expose their modes and per-data ranges", () => {
     const { defs, params } = fixture();
     const text = defs.find(def => def.id === "text");
@@ -58,8 +69,10 @@ test("text, splashes and bubbles expose their modes and per-data ranges", () => 
     assert.deepEqual(control(bubbles, "Data").options, ["depth", "cycle frequency", "speed", "acceleration"]);
     assert.equal(control(splashes, "Min value").visible(), false);
     assert.equal(control(bubbles, "Min value").visible(), false);
+    assert.equal(control(bubbles, "Min swimmer depth").visible(), true);
     control(splashes, "Data").set("speed");
     control(bubbles, "Data").set("acceleration");
+    assert.equal(control(bubbles, "Min swimmer depth").visible(), false);
     control(splashes, "Min value").set(2);
     control(bubbles, "Max value").set(4);
     assert.equal(params.simulation.splashes.ranges.speed.min, 2);

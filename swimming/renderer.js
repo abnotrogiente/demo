@@ -219,6 +219,7 @@ function Renderer(gl, water, flagCenter, flagSize) {
       uniform float waterColorMax;
 
       uniform float flagDeltaZ;
+      uniform float flagOpacity;
       uniform vec3 goldColor;
       uniform vec3 silverColor;
       uniform vec3 bronzeColor;
@@ -397,11 +398,11 @@ function Renderer(gl, water, flagCenter, flagSize) {
           if(nationality < .5) flagColor = texture(france, vec2(1.-flagCoord.y,1.- flagCoord.x)).xyz;
           else flagColor = texture(china, vec2(1.-flagCoord.y,1.- flagCoord.x)).xyz;
           
-          color = opacity * flagColor + (1. - opacity) * color;
           float delta = .1;
           vec2 delta_tex = vec2(delta, delta) / flagSize;
           if (min(flagCoord.y, 1.- flagCoord.y) <= delta_tex.y 
-            || min(flagCoord.x, 1. - flagCoord.x) <= delta_tex.x) color = opacity * vec3(1., 1., 1.) + (1. - opacity) * color;
+            || min(flagCoord.x, 1. - flagCoord.x) <= delta_tex.x) flagColor = vec3(1.);
+          color = mix(color, flagColor, opacity * flagOpacity);
         }
       }
 

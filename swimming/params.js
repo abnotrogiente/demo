@@ -74,7 +74,7 @@ class Config {
                 customWater: { ranges: defaultDataRanges() },
                 waterColor: { ranges: { ...defaultDataRanges(), "speed": { min: 5, max: 8 } } },
                 numbers: { scale: 1, color: "#33ff66", colorTransparency: 0, data: "speed" },
-                // rate: bubbles/s per swimmer at the bottom of the pool; sizes (point diameter) go from sizeMin at the surface to sizeMax at the bottom
+                // Bubble rate, size, and surface lifetime are scaled by the selected data.
                 bubbles: { data: "depth", ranges: defaultDataRanges(), rate: 25, sizeMin: .02, sizeMax: .06, riseSpeed: .35, lifetime: 4, minDepth: .2 },
                 divingDistance: {
                     amplitude: .05, speed: 1., spatialAttenuation: .65, temporalAttenuation: 5.,
@@ -97,6 +97,7 @@ class Config {
             flags: {
                 flagSize: new GL.Vector(1.5, 2.),
                 distance: FLAG_DELTA_Z, // distance between a flag and its swimmer
+                transparency: 0
             }
         };
 
@@ -374,6 +375,9 @@ class Config {
             if (this.currentScene.title == "100m freestyle") this.#addFloaters();
             else this.floaters = [];
             const timeSliderContainer = document.getElementById("time-slider-container");
+            const timeSlider = document.getElementById("time-slider");
+            if (Number.isFinite(this.currentScene.endRaceTime)) timeSlider.max = this.currentScene.endRaceTime;
+            else timeSlider.removeAttribute("max");
             this.currentVideo = this.currentScene.videos[0];
             this.params.video.show = this.currentVideo.video ? true : false;
             this.params.swimmers.showSpheres = this.currentVideo.video ? false : true;
@@ -443,9 +447,9 @@ class Config {
     }
     updateTime(dt) {
         this.time += dt;
-        const video = this.currentVideo && this.currentVideo.video;
-        if (Swimmer.raceHasStarted && !this.paused && video &&
-            (video.ended || (Number.isFinite(video.duration) && video.duration > 0 && this.time >= video.duration))) {
+        const endRaceTime = this.currentScene.endRaceTime;
+        if (Swimmer.raceHasStarted && !this.paused && Number.isFinite(endRaceTime) &&
+            this.getRaceTime() >= endRaceTime) {
             this.stopRace();
             this.startRace();
         }
@@ -453,7 +457,7 @@ class Config {
     }
     getRaceTime() {
         if (!Swimmer.raceHasStarted) return 0;
-        return this.time - this.currentVideo.videoStartTime;
+        return this.time - (this.currentVideo.videoStartTime ?? 0);
     }
     resetParams() {
         // this.params.visualizations = JSON.parse(JSON.stringify(this.originalVisParams));

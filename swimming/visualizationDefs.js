@@ -8,10 +8,13 @@ const number = (label, target, key, min, max, step = .01) =>
     ({ type: "number", label, min, max, step, get: () => target[key], set: v => { target[key] = v; } });
 const checkbox = (label, target, key) =>
     ({ type: "checkbox", label, get: () => target[key], set: v => { target[key] = v; } });
+const transparency = (label, target, key) => ({
+    ...number(label, target, key, 0, 1),
+    set: value => { target[key] = Math.max(0, Math.min(1, value)); }
+});
 const color = (label, target, key) => [
     { type: "color", label, get: () => target[key], set: v => { target[key] = v; } },
-    { ...number(`${label} transparency`, target, `${key}Transparency`, 0, 1),
-        set: value => { target[`${key}Transparency`] = Math.max(0, Math.min(1, value)); } }
+    transparency(`${label} transparency`, target, `${key}Transparency`)
 ];
 const select = (label, options, get, set) => ({ type: "select", label, options, get, set });
 const rangeControls = (ranges, getMode) => ["min", "max"].map(key => ({
@@ -112,7 +115,8 @@ export function createVisualizationDefs(params) {
                 controls: [
                     number("Width", params.flags.flagSize, "x", .1, 10),
                     number("Height", params.flags.flagSize, "y", .1, 10),
-                    number("Distance to swimmer", params.flags, "distance", 0, 10)
+                    number("Distance to swimmer", params.flags, "distance", 0, 10),
+                    transparency("Transparency", params.flags, "transparency")
                 ]
             }]
         },
@@ -138,8 +142,8 @@ export function createVisualizationDefs(params) {
                     number("Minimum size", bubbles, "sizeMin", .005, .2, .001),
                     number("Maximum size", bubbles, "sizeMax", .005, .2, .001),
                     number("Rise speed", bubbles, "riseSpeed", .05, 2),
-                    number("Lifetime (s)", bubbles, "lifetime", .5, 20, .1),
-                    number("Min swimmer depth", bubbles, "minDepth", 0, 2)
+                    number("Max surface lifetime (s)", bubbles, "lifetime", .5, 20, .1),
+                    { ...number("Min swimmer depth", bubbles, "minDepth", 0, 2), visible: () => bubbles.data === "depth" }
                 ]
             }]
         },

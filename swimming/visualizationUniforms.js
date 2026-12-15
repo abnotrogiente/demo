@@ -38,6 +38,7 @@ export function getOverlayUniforms() {
         bronzeColor: hexToRgb(settings.medalColors.bronze),
         medalOpacity: [1 - settings.medalColors.goldTransparency, 1 - settings.medalColors.silverTransparency, 1 - settings.medalColors.bronzeTransparency],
         flagDeltaZ: config.params.flags.distance,
+        flagOpacity: 1 - config.params.flags.transparency,
         wrLineWidth: settings.worldRecord.lineWidth,
         wrLineColor: hexToRgb(settings.worldRecord.lineColor),
         wrLineOpacity: 1 - settings.worldRecord.lineColorTransparency,
